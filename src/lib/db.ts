@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Check, FocusSession, Folder, Goal, Habit, HomeKey, Note, Project, Review, Settings, StoredFile, Task } from './types';
+import type { Check, FocusSession, Folder, Goal, Habit, Hero, HomeKey, Note, Project, Review, Settings, StoredFile, Task } from './types';
 
 /**
  * Fields added after 1.0. They are supplied when a record is read, so moving to 2.0 never rewrites existing data:
@@ -47,9 +47,10 @@ export const db = new MadarDB();
 export const uid = () =>
   crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
-export const HOME: HomeKey[] = ['path', 'upcoming', 'done', 'habits', 'focus', 'projects', 'notes'];
+export const HOME: HomeKey[] = ['path', 'upcoming', 'done', 'habits', 'week', 'goals', 'focus', 'projects', 'notes'];
+export const HERO_0: Hero = { id: 'desert-1', dim: 0.1, y: 50, v: 0 };
 export const defaults = (lang: 'ar' | 'fr'): Settings => ({
   lang, theme: 'system', weekStart: lang === 'fr' ? 1 : 0,
   focusMin: 25, shortMin: 5, longMin: 15, sound: true, reminders: false, lastBackup: null,
-  home: HOME.map((k) => ({ k, on: true })), notesView: 'list',
+  home: HOME.map((k) => ({ k, on: true })), notesView: 'list', hero: HERO_0,
 });

@@ -4,6 +4,7 @@ import { exportBackup, importBackup, missingFiles, readBackup, restoreSafety, sa
 import { download } from '../lib/files';
 import { db } from '../lib/db';
 import { fromDay, toDay, weekDays } from '../lib/dates';
+import { forgetHero } from '../lib/hero';
 import { useInstall } from '../lib/install';
 import { isSample, removeSample } from '../lib/sample';
 import { saveSettings, useData, useDayLabel, useI18n } from '../lib/store';
@@ -159,6 +160,7 @@ export default function Settings() {
             for (const x of db.tables) if (x.name !== 'meta') await x.clear();
             await db.meta.delete('safety');
           });
+          await forgetHero();
           toast(t('wiped'));
           refresh();
         }} />

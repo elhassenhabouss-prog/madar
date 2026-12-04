@@ -221,8 +221,8 @@ await test('calendar: views, create on a slot, drag, resize, month drag', {}, as
   await p.locator('.tg-scroll').evaluate((e) => (e.scrollTop = 480));
   const b = await col.boundingBox();
   await p.mouse.click(b.x + b.width / 2, b.y + 10 * 54 + 5);
-  await p.locator('.modal .qa input').fill('موعد');
-  await p.locator('.modal .qa input').press('Enter');
+  await p.locator('.modal-wrap .qa input').fill('موعد');
+  await p.locator('.modal-wrap .qa input').press('Enter');
   const ev = p.locator('.tev', { hasText: 'موعد' });
   await ev.waitFor();
   let [t] = await rows(p, 'tasks');
@@ -313,7 +313,7 @@ await test('backup: export, wipe, import restores everything', {}, async (p) => 
   const file = await dl.path();
   assert.match(dl.suggestedFilename(), /^madar-\d{4}-\d\d-\d\d\.json$/);
   await p.locator('.btn.danger').click();
-  await p.locator('.modal .btn.danger').click();
+  await p.locator('.modal-wrap .btn.danger').click();
   await p.waitForTimeout(300);
   assert.equal((await rows(p, 'tasks')).filter((t) => !t.deletedAt).length, 0);
   const pick = (name, body) => p.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(body) });
@@ -360,8 +360,8 @@ await test('PWA: installable manifest, works fully offline after first load', {}
 
 await test('phone: bottom nav, FAB, sheet, back button closes the task', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async (p) => {
   await p.locator('.fab').tap();
-  await p.locator('.modal .qa input').fill('من الهاتف');
-  await p.locator('.modal .qa .primary').tap();
+  await p.locator('.modal-wrap .qa input').fill('من الهاتف');
+  await p.locator('.modal-wrap .qa .primary').tap();
   await row(p, 'من الهاتف').waitFor();
   await row(p, 'من الهاتف').locator('.row-main').tap();
   await p.locator('.panel').waitFor();
@@ -432,7 +432,7 @@ await test('notes: image, file and voice note are stored here, survive a reload,
   assert.match(dl.suggestedFilename(), /\.madar$/);
   const bytes = readFileSync(await dl.path());
   await p.locator('.btn.danger').click();
-  await p.locator('.modal .btn.danger').click();
+  await p.locator('.modal-wrap .btn.danger').click();
   await p.waitForTimeout(300);
   assert.equal((await files(p)).length, 0);
   const pick = (b) => p.locator('input[type=file]').setInputFiles({ name: 'b.madar', mimeType: 'application/octet-stream', buffer: b });
@@ -479,6 +479,7 @@ await test('notes: subfolders, tags, favourites, archive, grid, search, trash', 
   await p.locator('.nitems button').first().click();
   await p.locator('.ned-title').waitFor();
   await menu(p, '.ned-head', 'حذف');
+  await p.locator('.ned-title').waitFor({ state: 'detached' });
   await go(p, 'trash');
   await p.locator('.trash li', { hasText: 'أفكار لعطلة' }).getByRole('button', { name: 'استعادة' }).click();
   await p.locator('.trash li').waitFor({ state: 'detached' });
@@ -533,7 +534,7 @@ await test('tasks: snooze, status, deadline, trash and restore, order by draggin
   await more(p, 'ألف', 'حذف');
   await go(p, 'trash');
   await p.locator('.btn.danger', { hasText: 'إفراغ' }).click();
-  await p.locator('.modal .btn.danger').click();
+  await p.locator('.modal-wrap .btn.danger').click();
   await p.locator('.empty-t', { hasText: 'السلة فارغة' }).waitFor();
   assert.equal(await get('ألف'), undefined);
 });
@@ -583,15 +584,15 @@ await test('calendar: time blocking by dragging and by tapping', {}, async (p) =
 await test('habits, goals and weekly review hold real data', {}, async (p) => {
   await go(p, 'habits');
   await p.locator('.link', { hasText: 'عادة جديدة' }).click();
-  await p.locator('.modal input').first().fill('قراءة');
-  await p.locator('.modal .primary').click();
+  await p.locator('.modal-wrap input').first().fill('قراءة');
+  await p.locator('.modal-wrap .primary').click();
   await p.locator('.hday.now').click();
   await p.locator('.hlist li', { hasText: 'يوم واحد' }).waitFor();
   await p.locator('.link', { hasText: 'هدف جديد' }).click();
-  await p.locator('.modal input').first().fill('مهمتان كل أسبوع');
-  await p.locator('.modal .seg button', { hasText: 'مهام منجزة' }).click();
-  await p.locator('.modal input[type=number]').fill('2');
-  await p.locator('.modal .primary').click();
+  await p.locator('.modal-wrap input').first().fill('مهمتان كل أسبوع');
+  await p.locator('.modal-wrap .seg button', { hasText: 'مهام منجزة' }).click();
+  await p.locator('.modal-wrap input[type=number]').fill('2');
+  await p.locator('.modal-wrap .primary').click();
   await p.locator('.glist li', { hasText: '0 / 2' }).waitFor();
   await go(p, 'today');
   await p.locator('.hb-today [aria-checked=true]').waitFor();
@@ -665,7 +666,7 @@ await test('reminder: fires at its time while the app is open', { permissions: [
 });
 
 await test('phone: hold and drag, note editor, voice from the add button', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async (p, ctx) => {
-  for (const x of ['ألف', 'باء']) { await p.locator('.fab').tap(); await p.locator('.modal .qa input').fill(x); await p.locator('.modal .qa .primary').tap(); await row(p, x).waitFor(); }
+  for (const x of ['ألف', 'باء']) { await p.locator('.fab').tap(); await p.locator('.modal-wrap .qa input').fill(x); await p.locator('.modal-wrap .qa .primary').tap(); await row(p, x).waitFor(); }
   const cdp = await ctx.newCDPSession(p);
   const a = await row(p, 'باء').boundingBox(), b = await row(p, 'ألف').boundingBox();
   const x = a.x + a.width / 2, y0 = a.y + a.height / 2, y1 = b.y + 4;
@@ -712,6 +713,144 @@ await test('two tabs stay in sync', {}, async (p, ctx) => {
   await row(q, 'من النافذة الأولى').waitFor();
 });
 
+const studio = async (p) => { await p.locator('.band-edit').click(); await p.locator('.st-grid img').first().waitFor(); };
+const photo = (p, name) => p.getByRole('button', { name, exact: true });
+const shown = (p, scope = 'main') => p.locator(`${scope} .band-bg img`).last();
+const settled = async (p, scope) => { await p.waitForFunction((s) => document.querySelectorAll(`${s} .band-bg img`).length === 1, scope); await p.waitForTimeout(650); };
+const hero = async (p) => (await rows(p, 'meta')).find((x) => x.key === 'settings')?.value.hero;
+const bigPhoto = (p) => p.evaluate(async () => {
+  const c = Object.assign(document.createElement('canvas'), { width: 4000, height: 3000 }), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 4000, 3000); x.fillStyle = '#ffd400'; x.fillRect(0, 0, 4000, 900);
+  const b = new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9))).arrayBuffer());
+  let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
+  return btoa(s);
+});
+
+await test('background: live preview, cancel, apply, kept after reload and offline, default restored', {}, async (p, ctx) => {
+  await sample(p);
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  const first = await shown(p).getAttribute('src');
+  await studio(p);
+  await photo(p, 'جبال 2').click();
+  await p.waitForFunction((s) => { const l = document.querySelectorAll('.st-card .band-bg img'); return l.length && l[l.length - 1].src !== new window.URL(s, location.href).href; }, first);
+  assert.equal(await shown(p).getAttribute('src'), first, 'the page changes only after applying');
+  await p.keyboard.press('Escape');
+  await p.locator('.modal-wrap').waitFor({ state: 'detached' });
+  assert.equal((await hero(p))?.id ?? 'desert-1', 'desert-1');
+  await studio(p);
+  await photo(p, 'جبال 2').click();
+  await p.locator('.st-slide input').first().focus();
+  for (let i = 0; i < 10; i++) await p.keyboard.press('ArrowUp');
+  await p.getByRole('button', { name: 'اعتماد الخلفية' }).click();
+  await p.locator('.toast', { hasText: 'تغيّرت الخلفية' }).waitFor();
+  const h = await hero(p);
+  assert.equal(h.id, 'mountain-2');
+  assert.ok(h.dim > 0.25, `dim ${h.dim}`);
+  await ctx.setOffline(true);
+  await p.reload();
+  await p.waitForFunction(() => { const i = document.querySelector('main .band-bg img'); return i?.src.startsWith('blob:') && i.naturalWidth === 1760; });
+  await studio(p);
+  await photo(p, 'جبال 4').click();
+  await p.locator('.toast', { hasText: 'تحتاج إلى اتصال' }).waitFor();
+  await p.getByRole('button', { name: 'استعادة الافتراضية' }).click();
+  await p.locator('.modal-wrap').waitFor({ state: 'detached' });
+  await p.waitForFunction(() => [...document.querySelectorAll('main .band-bg img')].at(-1)?.src.endsWith('bg/desert-1.webp'));
+  assert.equal((await hero(p)).id, 'desert-1');
+  errors.splice(0, errors.length, ...errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch/.test(e)));
+});
+
+for (const [size, o] of [['desktop', {}], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) await test(`background: own photo, no photo, wrong file (${size})`, o, async (p) => {
+  await studio(p);
+  await p.locator('.studio input[type=file]').setInputFiles({ name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') });
+  await p.locator('.toast', { hasText: 'تعذّر فتح هذه الصورة' }).waitFor();
+  await p.locator('.studio input[type=file]').setInputFiles({ name: 'me.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(await bigPhoto(p), 'base64') });
+  await photo(p, 'صورة من جهازك').last().and(p.locator('[aria-pressed=true]')).waitFor();
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  const foot = await p.locator('.st-foot').boundingBox();
+  assert.ok(foot.y + foot.height <= p.viewportSize().height, 'the buttons stay on screen');
+  await p.getByRole('button', { name: 'اعتماد الخلفية' }).click();
+  await p.locator('.modal-wrap').waitFor({ state: 'detached' });
+  const own = (await p.evaluate(() => new Promise((res) => { const r = indexedDB.open('madar'); r.onsuccess = () => { r.result.transaction('meta').objectStore('meta').get('heroOwn').onsuccess = (e) => { r.result.close(); res([e.target.result.value.size, e.target.result.value.type]); }; }; })));
+  assert.ok(own[0] < 600_000 && own[1] === 'image/webp', String(own));
+  await p.reload();
+  await p.waitForFunction(() => document.querySelector('main .band-bg img')?.naturalWidth === 2000);
+  await studio(p);
+  await p.getByRole('button', { name: 'بلا صورة' }).click();
+  await p.getByRole('button', { name: 'اعتماد الخلفية' }).click();
+  await p.locator('main .band.plain').waitFor();
+  assert.equal(await p.locator('main .band-bg img').count(), 0);
+  await studio(p);
+  await photo(p, 'صورة من جهازك').last().click();
+  await p.getByRole('button', { name: 'اعتماد الخلفية' }).click();
+  await p.waitForFunction(() => document.querySelector('main .band-bg img')?.naturalWidth === 2000);
+});
+
+for (const [size, o] of [['light desktop', {}], ['dark phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark' }]]) await test(`background: text readable over all 36 photos, measured on screen (${size})`, o, async (p) => {
+  await sample(p);
+  await studio(p);
+  // The slider at its lowest, and the words hidden so only what is behind them is measured.
+  const s = p.locator('.st-slide input').first();
+  await s.focus();
+  await s.press('Home');
+  await p.addStyleTag({ content: '.st-card :is(h1 > *, dt, dd, .band-pct, .arc-h) { color: transparent !important; text-shadow: none !important } .st-card .band-pct, .st-card .arc svg { visibility: hidden }' });
+  const low = [];
+  for (const b of await p.locator('.st-grid button:has(img)').all()) {
+    const name = await b.getAttribute('aria-label');
+    await b.click();
+    await p.waitForFunction((x) => x.getAttribute('aria-pressed') === 'true', await b.elementHandle());
+    await p.waitForTimeout(80);
+    await settled(p, '.st-card');
+    const card = p.locator('.st-card');
+    const png = (await card.screenshot()).toString('base64');
+    const worst = await card.evaluate(async (el, data) => {
+      const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob());
+      const c = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height }), x = c.getContext('2d');
+      x.drawImage(bmp, 0, 0);
+      const o = el.getBoundingClientRect(), k = bmp.width / o.width;
+      const f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), L = (r, g, b) => 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      const out = {};
+      for (const t of el.querySelectorAll('h1 > *, dt, dd, .arc-h')) {
+        const q = document.createRange(); q.selectNodeContents(t);
+        const r = q.getBoundingClientRect();
+        if (t.closest('.band-pct') || !r.width) continue;
+        const d = x.getImageData((r.left - o.left) * k, (r.top + 2 - o.top) * k, Math.max(1, r.width * k), Math.max(1, (r.height - 4) * k)).data, l = [];
+        for (let i = 0; i < d.length; i += 4) l.push(L(d[i], d[i + 1], d[i + 2]));
+        l.sort((a, b) => a - b);
+        const ink = t.matches('h1 > span, dd') ? 1 : L(223, 232, 241);
+        out[t.textContent] = (ink + 0.05) / (l[Math.floor(l.length * 0.95)] + 0.05);
+      }
+      return Object.entries(out).sort((a, b) => a[1] - b[1])[0];
+    }, png);
+    if (worst[1] < 4.5 && process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/low-${size[0]}-${low.length}.png` });
+    if (worst[1] < 4.5) low.push(`${name}: ${worst[0]} ${worst[1].toFixed(2)}`);
+  }
+  assert.deepEqual(low, []);
+});
+
+await test('theme: switches with the button, is remembered, and the photo stays', {}, async (p) => {
+  await sample(p);
+  await p.getByRole('button', { name: 'تبديل الوضع الليلي' }).click();
+  await p.locator('html[data-theme=dark]').waitFor();
+  await p.waitForFunction(() => !document.documentElement.classList.contains('retheme'));
+  await p.reload();
+  await p.locator('html[data-theme=dark] main .band-bg img').waitFor();
+  await p.getByRole('button', { name: 'تبديل الوضع الليلي' }).click();
+  await p.locator('html[data-theme=light]').waitFor();
+});
+
+await test('home: goals and week widgets follow the data', {}, async (p) => {
+  await sample(p);
+  const n = Number(await p.locator('.wk-sum b').innerText());
+  await p.locator('.aims .step').first().click();
+  await p.locator('.aims bdi', { hasText: '6 / 12' }).waitFor();
+  await row(p, 'الاتصال بمزوّد').getByRole('checkbox').click();
+  await p.waitForFunction((x) => Number(document.querySelector('.wk-sum b').textContent) === x, n + 1);
+  await p.locator('.band-stats dd', { hasText: /^2$/ }).waitFor();
+  await p.getByRole('button', { name: 'تخصيص الصفحة' }).first().click();
+  await p.getByRole('switch', { name: 'إنجاز الأسبوع' }).click();
+  await p.locator('.wk').waitFor({ state: 'detached' });
+});
+
 await test('5,000 tasks: page opens and search answers quickly', {}, async (p) => {
   await add(p, 'قالب');
   await row(p, 'قالب').waitFor();
@@ -737,6 +876,9 @@ await test('5,000 tasks: page opens and search answers quickly', {}, async (p) =
 });
 
 await browser.close();
+// The wrong file in that scenario is meant to be unreadable.
+const faults = errors.filter((e) => !/ERR_FILE_NOT_FOUND/.test(e) || !e.startsWith('background: own photo'));
+errors.splice(0, errors.length, ...faults);
 if (errors.length) console.log('\nBrowser errors:\n' + [...new Set(errors)].join('\n'));
 console.log(failed || errors.length ? `\n${failed} failed` : '\nAll end-to-end checks passed');
 process.exit(failed || errors.length ? 1 : 0);

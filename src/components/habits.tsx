@@ -25,7 +25,9 @@ export function TodayHabits({ list, done }: { list: Habit[]; done: Map<string, S
     <ul className="hb-today">
       {list.map((h) => {
         const s = done.get(h.id), kept = week.filter((d) => s?.has(d)).length;
-        return <li key={h.id}><HabitDay h={h} d={day} on={!!s?.has(day)} /><span className="el" dir="auto">{h.name}</span><bdi className="pct">{kept}/{h.days.length}</bdi></li>;
+        return <li key={h.id}><HabitDay h={h} d={day} on={!!s?.has(day)} /><span className="two"><b dir="auto">{h.name}</b>
+          <span className="hb-week" style={{ '--c': colorOf(h.color) } as React.CSSProperties} aria-hidden="true">{week.map((d) => <i key={d} className={s?.has(d) ? 'on' : h.days.includes(weekday(d)) ? '' : 'off'} />)}</span></span>
+          <bdi className="pct">{kept}/{h.days.length}</bdi></li>;
       })}
     </ul>
   );

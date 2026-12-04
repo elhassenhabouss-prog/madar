@@ -33,7 +33,7 @@ export default defineConfig({
           { name: 'التركيز', url: './#/focus', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: 'index.html', cleanupOutdatedCaches: true },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}', 'bg/t/*.webp', 'bg/desert-1.webp'], navigateFallback: 'index.html', cleanupOutdatedCaches: true },
     }),
   ],
   test: { include: ['src/test/**/*.test.ts'] },

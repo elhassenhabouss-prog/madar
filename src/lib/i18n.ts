@@ -36,7 +36,7 @@ const D = {
   sampleOffer: ['جرّب التطبيق ببيانات نموذجية يمكنك حذفها لاحقًا.', 'Essayez l’application avec des exemples, supprimables ensuite.'], loadSample: ['أضف بيانات نموذجية', 'Ajouter des exemples'], sampleLoaded: ['أُضيفت البيانات النموذجية', 'Exemples ajoutés'],
 
   // Day summary
-  remaining: ['متبقية', 'Restantes'], done: ['منجزة', 'Terminées'], focused: ['تركيز', 'Concentration'], dayPath: ['مسار اليوم', 'Trajectoire du jour'], now: ['الآن', 'Maintenant'],
+  remaining: ['متبقية', 'Restantes'], done: ['منجزة', 'Terminées'], focused: ['تركيز', 'Focus'], dayPath: ['مسار اليوم', 'Trajectoire du jour'], now: ['الآن', 'Maintenant'],
   activeProjects: ['مشاريع جارية', 'Projets en cours'], recentNotes: ['الملاحظات', 'Notes'], seeAll: ['عرض الكل', 'Tout voir'],
 
   // Projects
@@ -115,6 +115,12 @@ const D = {
   rvDone: ['ما أنجزته', 'Ce que j’ai terminé'], rvLeft: ['ما بقي', 'Ce qui reste'], rvNoDone: ['لم تُنجز مهام في هذا الأسبوع', 'Aucune tâche terminée cette semaine'], rvNoLeft: ['لم يبقَ شيء من هذا الأسبوع', 'Rien ne reste de cette semaine'], rvMove: ['انقلها إلى الأسبوع القادم', 'Reporter à la semaine prochaine'], rvMoved: ['نُقلت إلى الأسبوع القادم', 'Reportées à la semaine prochaine'], rvWins: ['ما الذي سار جيدًا؟', 'Qu’est-ce qui a bien marché ?'], rvNext: ['ما أهم ما في الأسبوع القادم؟', 'Quelle est la priorité de la semaine prochaine ?'], habitsKept: ['التزام العادات', 'Habitudes tenues'], thisWeekT: ['هذا الأسبوع', 'Cette semaine'],
 
   fAll: ['الكل', 'Tout'], fAnyDate: ['أي وقت', 'Toutes dates'], fToday: ['اليوم', 'Aujourd’hui'], f7: ['آخر 7 أيام', '7 derniers jours'], f30: ['آخر 30 يومًا', '30 derniers jours'], fType: ['النوع', 'Type'], fDate: ['تاريخ التعديل', 'Date de modification'], kTag: ['وسم', 'Étiquette'], noMatch: ['لا نتائج بهذه التصفية', 'Aucun résultat avec ces filtres'],
+
+  heroEdit: ['تغيير الخلفية', 'Changer l’arrière-plan'], heroTitle: ['خلفية البطاقة الرئيسية', 'Arrière-plan de la carte'], heroPreview: ['معاينة', 'Aperçu'], heroApply: ['اعتماد الخلفية', 'Appliquer'], heroSaved: ['تغيّرت الخلفية', 'Arrière-plan modifié'], heroReset: ['استعادة الافتراضية', 'Rétablir par défaut'],
+  heroUpload: ['صورة من جهازك', 'Photo de l’appareil'], heroOther: ['صورة أخرى', 'Autre photo'], heroNone: ['بلا صورة', 'Sans photo'], heroDim: ['التعتيم', 'Assombrir'], heroY: ['موضع الصورة', 'Position'], heroSafe: ['النص مقروء دائمًا: يُحسب أدنى تعتيم من الصورة نفسها.', 'Le texte reste lisible : le minimum est calculé d’après la photo.'],
+  heroBad: ['تعذّر فتح هذه الصورة. جرّب JPG أو PNG.', 'Image illisible. Essayez JPG ou PNG.'], heroOffline: ['هذه الصورة تحتاج إلى اتصال في أول مرة', 'Cette photo demande une connexion la première fois'],
+  cMountain: ['جبال', 'Montagnes'], cDesert: ['صحارى', 'Déserts'], cLake: ['غابات وبحيرات', 'Forêts et lacs'], cSky: ['سماء ونجوم', 'Ciel et étoiles'], cIslamic: ['عمارة إسلامية', 'Architecture islamique'], cCity: ['مدن ومعالم', 'Villes'], cJapan: ['اليابان', 'Japon'], cAbstract: ['تجريدية', 'Abstrait'], cDark: ['داكنة للتركيز', 'Sombres'],
+  bWeek: ['إنجاز الأسبوع', 'Ma semaine'], bGoals: ['الأهداف', 'Objectifs'], doneWeek: ['أُنجزت في 7 أيام', 'terminées en 7 jours'],
 
   about: ['حول مَدار', 'À propos'], version: ['الإصدار {v}', 'Version {v}'], errDamaged: ['الملف تالف أو ناقص، ولم يُستورد منه شيء.', 'Fichier endommagé ou incomplet. Rien n’a été importé.'], lostFiles: ['ملفات تالفة لن تُستورد: {n}', 'Fichiers endommagés, non importés : {n}'], verified: ['اكتمل التحقق من سلامة النسخة.', 'L’intégrité de la sauvegarde est vérifiée.'], backupOf: ['نسخة بتاريخ {d}', 'Sauvegarde du {d}'], safety: ['نقطة استعادة قبل آخر استيراد: {d}', 'Point de restauration avant la dernière importation : {d}'], restoreSafety: ['العودة إليها', 'Y revenir'], safetyDone: ['عادت بياناتك كما كانت قبل الاستيراد', 'Données restaurées à l’état précédent'], missing: ['ملفات مفقودة في الملاحظات: {n}', 'Fichiers manquants dans les notes : {n}'], backupDue: ['مضى وقت دون نسخة احتياطية', 'Aucune sauvegarde récente'], backupNow: ['تصدير الآن', 'Exporter'], preparing: ['جارٍ تجهيز النسخة…', 'Préparation de la sauvegarde…'],
 } as const;

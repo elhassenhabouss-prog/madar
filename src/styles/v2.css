@@ -47,22 +47,9 @@ body.dragging { cursor: grabbing; } body.dragging * { cursor: grabbing !importan
 .prop-note { display: flex; align-items: center; min-width: 0; } .prop-note .prop { min-width: 0; } .prop-note .ib { color: var(--ink3); }
 .pick-note { width: 310px; max-width: 100%; } .pick-note .mi-tx { direction: inherit; }
 
-/* ---------- Today ---------- */
-.band.flat { padding-block-end: 22px; }
-.band-stats { align-items: center; }
-.band-stats .band-pct { display: block; } .band-pct dd { line-height: 0; } .band-pct .ring { --track: #243c62; } .band-pct .ring-in { color: #fff; font-size: 14px; line-height: 1; }
-.band-next { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; margin-block-start: 12px; padding: 5px 13px; border-radius: 16px; background: rgb(255 255 255 / .09); color: #c6d3e3; font-size: 14px; position: relative; z-index: 2; }
-.band-next:hover { background: rgb(255 255 255 / .15); } .band-next bdi { color: var(--teal-hi); font-weight: 600; } .band-next .el { color: #fff; }
-.band :focus-visible { outline-color: var(--teal-hi); }
-.today-focus { display: flex; align-items: center; gap: 12px; padding-inline: 6px; } .today-focus b { font-size: 19px; font-weight: 600; }
-.side-ic.pinned { color: var(--teal-tx); }
+/* ---------- Arranging the home page ---------- */
 .customize { margin-block-start: 34px; }
 .home-list { margin-block-start: 10px; } .home-list li { display: flex; align-items: center; gap: 4px; min-height: 50px; border-top: 1px solid var(--line); } .home-list .ib { color: var(--ink3); } .home-list .sw { margin-inline-start: 8px; }
-.hb-today li { display: flex; align-items: center; gap: 10px; min-height: 42px; padding-inline-start: 4px; } .hb-today .el { flex: 1; }
-@container main (max-width: 620px) {
-  .band-top { flex-direction: row; flex-wrap: wrap; position: relative; } .band-stats { width: 100%; } .band-stats .band-pct { position: absolute; inset-inline-end: 0; inset-block-start: 0; }
-  .band-next { margin-block-start: 14px; }
-}
 
 /* ---------- Projects ---------- */
 .pgoals { margin-block-end: 18px; } .pgoals .sub { min-height: 40px; } .pgoals .sub.done span { color: var(--ink3); text-decoration: line-through; }

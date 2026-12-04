@@ -121,7 +121,9 @@ export interface Goal {
 /** Weekly review; the id is the first day of that week. */
 export interface Review { id: string; wins: string; next: string; updatedAt: number }
 
-export type HomeKey = 'path' | 'upcoming' | 'done' | 'habits' | 'focus' | 'projects' | 'notes';
+export type HomeKey = 'path' | 'upcoming' | 'done' | 'habits' | 'week' | 'goals' | 'focus' | 'projects' | 'notes';
+/** Background of the main card. id: a library photo, 'custom' (uploaded) or 'none'; dim: 0–1 above the readable minimum; y: vertical position in %; v: changes with each upload */
+export interface Hero { id: string; dim: number; y: number; v: number }
 export type Lang = 'ar' | 'fr';
 
 export interface Settings {
@@ -136,6 +138,7 @@ export interface Settings {
   lastBackup: number | null;
   home: { k: HomeKey; on: boolean }[];
   notesView: 'list' | 'grid';
+  hero: Hero;
 }
 
 declare global { const __VERSION__: string }

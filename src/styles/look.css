@@ -1,0 +1,70 @@
+/* ---------- Surfaces: content sits on cards above a quiet canvas ---------- */
+.main { background: var(--canvas); }
+.page-head h1, .cal-head h1, .nlist .page-head h1 { font-weight: 700; }
+.page-head h1 { font-size: 28px; }
+.seg, .filter, .chip:not(.set, [aria-pressed='true']) { background: var(--well); }
+.chip { border-color: transparent; } .chip.dashed { background: none; border-color: var(--slate); }
+button.chip:hover:not([aria-pressed='true']) { background: var(--bg3); }
+.main select { background-color: var(--well); } .panel select.prop-sel { background-color: transparent; }
+.qa { border-color: transparent; border-radius: var(--card); box-shadow: var(--lift); } .qa-line { min-height: 54px; padding-inline: 16px; }
+.group { margin-block-start: 22px; } .group-head { padding-inline: 4px; margin-block-end: 6px; } .group-head h2 { font-size: 16.5px; }
+.rows, .hlist, .glist, .trash ul, ul.trash, .plist, .chart, .figures, .settings section { background: var(--bg); border-radius: var(--card); box-shadow: var(--lift); }
+.rows { padding: 4px 8px; } .rows > .row:last-child { border-bottom-color: transparent; } .row { border-radius: 10px; }
+.col .rows, .panel .rows, .ned-body .rows, .review .rv-none { background: none; box-shadow: none; padding: 0; }
+.col { background: var(--well); border-radius: var(--card); }
+.sect .rows, .rows { margin-block: 0; } .rows:empty { display: none; } .sect .rows { margin-block-start: 8px; }
+.sect .qa, .col .qa { box-shadow: none; } .sect .qa:focus-within, .col .qa:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 16%, transparent); }
+.hlist, .glist, .trash ul, ul.trash, .plist { padding: 4px 18px; } .plist { padding-inline: 10px; }
+:is(.hlist, .glist, .plist, ul.trash) > li:last-child { border-bottom: 0; }
+.plist button { border-radius: 12px; padding-inline: 10px; }
+.chart { padding: 20px 22px 18px; margin-block-start: 18px; } .figures { padding: 18px 22px; border: 0; } .figures dd, .stats dd { font-weight: 700; }
+.bar i { border-radius: 6px 6px 2px 2px; transition: height .45s var(--ease); }
+.settings section, .settings section:last-child { padding: 18px 22px; border: 0; margin-block-end: 16px; }
+.month-grid, .tg { border-radius: var(--card); } .tg { background: var(--bg); box-shadow: var(--lift); border-color: transparent; } .month-grid { box-shadow: var(--lift); border-color: transparent; }
+.ev, .tev { border-radius: 8px; }
+.notes { background: var(--bg); } .notes.grid:not(.reading) { background: none; }
+.notes.grid .nitems button { background: var(--bg); border-color: transparent; border-radius: var(--card); box-shadow: var(--lift); } .notes.grid .nitems button:hover { background: var(--bg); border-color: var(--teal); }
+.nitems button { border-radius: 13px; } .nitems button[aria-current='true'] { box-shadow: none; }
+.answers textarea { border-color: transparent; border-radius: 14px; box-shadow: var(--lift); }
+.focus-task select { border-radius: 13px; padding-inline-start: 16px; }
+.modal { border-radius: 22px; padding: 20px 22px 22px; } .search { border-radius: 22px; } .pop { border-radius: 16px; } .mi { border-radius: 11px; }
+.btn { border-radius: 12px; } .btn.big { border-radius: 26px; } .btn:not(.primary, .ghost) { background: var(--bg); } .modal .btn:not(.primary, .ghost), [data-theme='dark'] .btn:not(.primary, .ghost, .on) { background: var(--bg2); border-color: transparent; } .btn.on:not(.primary) { background: var(--teal-bg); }
+.ib { border-radius: 11px; } .band-edit.ib { border-radius: 50%; } .toast { border-radius: 16px; padding: 12px 20px; }
+.side-search { border-radius: 13px; } .side li a, .side-foot a { border-radius: 12px; transition: background .16s, color .16s; }
+.add-kinds button { border-radius: 15px; } .choice { border-radius: 15px; }
+
+/* ---------- Motion: short, and only where something changes ---------- */
+.main > .page, .main > .notes { animation: page .3s var(--ease); }
+@keyframes page { from { opacity: 0; transform: translateY(10px); } }
+.modal { animation: modal .26s var(--ease); } @keyframes modal { from { opacity: 0; transform: translateY(14px) scale(.975); } }
+.modal-gone { position: fixed; inset: 0; background: var(--scrim); display: grid; place-items: start center; padding: 12vh 16px 16px; z-index: 50; pointer-events: none; animation: fadeout .16s ease-in both; }
+.modal-gone > * { animation: modalout .16s ease-in both; } .modal-gone img, .modal-gone .page, .modal-gone .band * { animation: none; }
+@keyframes fadeout { to { opacity: 0; } } @keyframes modalout { to { opacity: 0; transform: translateY(10px) scale(.98); } }
+.pop { animation: popin .16s var(--ease); transform-origin: top; } @keyframes popin { from { opacity: 0; transform: translateY(-5px) scale(.98); } }
+.row.leaving { overflow: hidden; min-height: 0; } .row.leaving .orb svg { animation: land .34s var(--ease); } @keyframes land { 40% { transform: scale(1.28); } }
+.hday[aria-checked='true'] i .lucide { animation: land .3s var(--ease); }
+.btn:active:not(:disabled) { transform: scale(.97); } .chip, .seg button { transition: background .16s, color .16s, box-shadow .16s; }
+@media (hover: hover) { .notes.grid .nitems button { transition: transform .2s var(--ease), border-color .15s; } .notes.grid .nitems button:hover { transform: translateY(-2px); } }
+.ring circle { transition: stroke-dasharray .6s var(--ease), transform .6s var(--ease); } .dial circle { transition: none; }
+/* Day and night trade places in one crossfade. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; }
+.retheme *, .retheme ::before, .retheme ::after { transition: none !important; }
+
+/* ---------- Phone ---------- */
+@media (max-width: 759px) {
+  :root { --nav-h: calc(66px + env(safe-area-inset-bottom)); }
+  .page-head h1 { font-size: 26px; }
+  .bottom { background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(18px) saturate(1.4); border-top-color: color-mix(in srgb, var(--line) 70%, transparent); padding-inline: 4px; }
+  .bottom a, .bottom button { gap: 3px; transition: color .16s; } .bottom .lucide { width: 23px; height: 23px; }
+  .bottom :is(a, button) > :first-child { box-sizing: content-box; padding: 4px 15px; border-radius: 16px; transition: background .2s; } .bottom .nav-clock { padding-inline: 6px; }
+  .bottom [aria-current] > :first-child, .bottom .on > :first-child { background: var(--teal-bg); } .bottom [aria-current], .bottom .on { font-weight: 700; }
+  .fab, .nlist .page-head .new { width: 58px; height: 58px; border-radius: 20px; }
+  .main { scroll-padding-block-end: 90px; }
+  .modal { border-radius: 24px 24px 0 0; animation: sheet .28s var(--ease); } .pop { border-radius: 24px 24px 0 0; transform-origin: bottom; animation: sheet .24s var(--ease); } @keyframes sheet { from { transform: translateY(60%); opacity: 0; } }
+  .modal-gone { place-items: end center; padding: 0; } .modal-gone > .modal { animation: sheetout .17s ease-in both; } @keyframes sheetout { to { transform: translateY(50%); opacity: 0; } }
+  .modal-wrap:has(> .studio), .modal-gone:has(> .studio) { padding-block-start: 0; }
+  .search { border-radius: 0; }
+  .settings section, .settings section:last-child, .chart { padding-inline: 16px; } .hlist, .glist, ul.trash { padding-inline: 14px; } .plist { padding-inline: 4px; }
+  .rows { padding-inline: 4px; }
+}
+@media (max-width: 759px) { .set-row { padding-block: 6px; } }

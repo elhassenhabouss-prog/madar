@@ -54,10 +54,32 @@ function useTrap() {
   return ref;
 }
 
+/** Dialogs are removed at once, so nothing waits for them; a still copy fades out in their place. */
+function useLeave(ref: React.RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    return () => {
+      const wrap = el.parentElement;
+      if (!wrap?.isConnected || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const at = [el, ...el.querySelectorAll('*')].map((x) => x.scrollTop);
+      const copy = wrap.cloneNode(true) as HTMLElement, box = copy.firstElementChild as HTMLElement;
+      copy.className = 'modal-gone';
+      copy.inert = true;
+      copy.setAttribute('aria-hidden', 'true');
+      box.removeAttribute('role');
+      copy.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+      document.body.append(copy);
+      [box, ...box.querySelectorAll('*')].forEach((x, i) => { if (at[i]) x.scrollTop = at[i]; });
+      setTimeout(() => copy.remove(), 170);
+    };
+  }, [ref]);
+}
+
 /* ---------- Dialog ---------- */
 export function Modal({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   useLayer(onClose);
   const ref = useTrap();
+  useLeave(ref);
   const { t } = useI18n();
   return createPortal(
     <div className="modal-wrap" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -194,16 +216,14 @@ export function Empty({ title, hint, children }: { title: string; hint?: string;
 export function Ring({ pct, size = 32, color = 'var(--teal)', width = 3, children }: { pct: number; size?: number; color?: string; width?: number; children?: ReactNode }) {
   const r = (size - width * 2.4) / 2, c = 2 * Math.PI * r, m = size / 2;
   const p = Math.max(0, Math.min(100, pct));
-  const a = (p / 100) * 2 * Math.PI - Math.PI / 2;
   return (
     <span className="ring" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={m} cy={m} r={r} fill="none" stroke="var(--track)" strokeWidth={width} />
-        {p > 0 && (
-          <circle cx={m} cy={m} r={r} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round"
-            strokeDasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${m} ${m})`} />
-        )}
-        <circle cx={m + r * Math.cos(a)} cy={m + r * Math.sin(a)} r={width * 1.15} fill={color} />
+        <circle cx={m} cy={m} r={r} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round"
+          strokeDasharray={`${(c * p) / 100} ${c}`} transform={`rotate(-90 ${m} ${m})`} />
+        {/* Turned rather than placed, so the dot travels along the circle when the share changes. */}
+        <circle cx={m} cy={m - r} r={width * 1.15} fill={color} style={{ transform: `rotate(${p * 3.6}deg)`, transformOrigin: `${m}px ${m}px` }} />
       </svg>
       {children && <span className="ring-in">{children}</span>}
     </span>

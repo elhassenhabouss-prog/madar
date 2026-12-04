@@ -57,6 +57,7 @@ export const TaskRow = memo(function TaskRow({ task, hideDate, hideProject, drag
   const { toggle } = useTaskActions();
   const [leaving, setLeaving] = useState(false);
   const alive = useRef(true);
+  const el = useRef<HTMLLIElement>(null);
   useEffect(() => {
     alive.current = true;
     return () => void (alive.current = false);
@@ -69,12 +70,18 @@ export const TaskRow = memo(function TaskRow({ task, hideDate, hideProject, drag
   const onToggle = () => {
     if (leaving) return;
     if (task.completedAt) return void toggle(task);
-    // Let the check land before the row leaves the list.
+    // Let the check land, then close the space the row took, before it leaves the list.
     setLeaving(true);
+    const li = el.current!, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fold = calm ? null : li.animate([{ height: `${li.offsetHeight}px`, opacity: 1 }, { height: 0, opacity: 0 }], { delay: 240, duration: 190, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
     setTimeout(async () => {
       await toggle(task);
-      if (alive.current) setLeaving(false);
-    }, 260);
+      // The list updates a moment later; showing the row again before that would make it blink. In some lists it stays.
+      setTimeout(() => {
+        if (alive.current) setLeaving(false);
+        fold?.cancel();
+      }, 140);
+    }, calm ? 0 : 430);
   };
   const open = () => openTask(task.id);
   const meta: ReactNode[] = [];
@@ -88,7 +95,7 @@ export const TaskRow = memo(function TaskRow({ task, hideDate, hideProject, drag
   for (const g of task.tags) meta.push(<span key={'#' + g} className="tag">#{g}</span>);
 
   return (
-    <li className={`row${done ? ' done' : ''}`} data-id={task.id} onPointerDown={drag ? (e) => grab(e, task.id) : undefined}>
+    <li ref={el} className={`row${done ? ' done' : ''}${leaving ? ' leaving' : ''}`} data-id={task.id} onPointerDown={drag ? (e) => grab(e, task.id) : undefined}>
       <CheckOrb task={{ ...task, done }} onToggle={onToggle} />
       <button type="button" className="row-main" onClick={open}>
         <span className="row-title" dir="auto">{task.title}</span>

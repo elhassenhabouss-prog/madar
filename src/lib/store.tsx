@@ -30,8 +30,12 @@ export async function loadSettings(): Promise<Settings> {
   const row = await db.meta.get('settings');
   const lang = navigator.language.startsWith('fr') ? 'fr' : 'ar';
   const s = { ...defaults(lang), ...(row?.value as Partial<Settings> | undefined) };
-  // Home blocks introduced by an update show up for people who already arranged theirs.
-  return { ...s, home: [...s.home.filter((h) => HOME.includes(h.k)), ...HOME.filter((k) => !s.home.some((h) => h.k === k)).map((k) => ({ k, on: true }))] };
+  // Home blocks introduced by an update show up for people who already arranged theirs, after the block they follow by default.
+  const home = s.home.filter((h) => HOME.includes(h.k));
+  HOME.forEach((k, i) => {
+    if (!home.some((h) => h.k === k)) home.splice(home.findIndex((h) => h.k === HOME[i - 1]) + 1, 0, { k, on: true });
+  });
+  return { ...s, home };
 }
 export const saveSettings = (patch: Partial<Settings>) =>
   db.transaction('rw', db.meta, async () => {
@@ -39,10 +43,19 @@ export const saveSettings = (patch: Partial<Settings>) =>
     await db.meta.put({ key: 'settings', value: { ...cur, ...patch } });
   });
 
+let painted = false;
 export function applyTheme(s: Settings) {
   const dark = s.theme === 'dark' || (s.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const el = document.documentElement;
-  el.dataset.theme = dark ? 'dark' : 'light';
+  const el = document.documentElement, next = dark ? 'dark' : 'light', was = el.dataset.theme;
+  const paint = () => { el.dataset.theme = next; };
+  // One crossfade of the whole page: hundreds of elements changing colour on their own would flicker.
+  if (was && was !== next && painted && document.startViewTransition && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.classList.add('retheme');
+    const v = document.startViewTransition(paint);
+    v.ready.catch(() => {});
+    void v.finished.finally(() => el.classList.remove('retheme'));
+  } else paint();
+  painted = true;
   el.lang = s.lang;
   el.dir = s.lang === 'ar' ? 'rtl' : 'ltr';
   // Mirrored for the pre-paint script in index.html; IndexedDB stays the source of truth.

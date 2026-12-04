@@ -1,41 +1,41 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, FileText, Pin, Play, SlidersHorizontal } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Check, FileText, Minus, Pin, Play, Plus, SlidersHorizontal } from 'lucide-react';
 import { db } from '../lib/db';
-import { addDays, diffDays, fromDay, toDay, toMinutes, weekday } from '../lib/dates';
-import { updateTask } from '../lib/actions';
+import { addDays, diffDays, fromDay, toDay, weekday } from '../lib/dates';
+import { stepGoal, updateTask } from '../lib/actions';
 import type { Key } from '../lib/i18n';
-import { go, openTask } from '../lib/router';
+import { go } from '../lib/router';
 import { loadSample } from '../lib/sample';
-import { checksOf, isForToday, progress } from '../lib/stats';
+import { checksOf, dayStats, goalEnd, goalValue, isForToday, progress, streak } from '../lib/stats';
 import { saveSettings, useData, useDayLabel, useI18n } from '../lib/store';
 import { useTimer } from '../lib/timer';
-import type { HomeKey, Task } from '../lib/types';
+import type { FocusSession, Goal, HomeKey, Task } from '../lib/types';
 import { TodayHabits } from '../components/habits';
+import { HeroCard, useDaySummary } from '../components/Hero';
 import { byDue, byOrder, QuickAdd, TaskGroup } from '../components/tasks';
 import { colorOf, Empty, IconBtn, Modal, Ring, Switch, toast } from '../components/ui';
 
-const BLOCK: Record<HomeKey, Key> = { path: 'bPath', upcoming: 'bUpcoming', done: 'bDone', habits: 'bHabits', focus: 'bFocus', projects: 'bProjects', notes: 'bNotes' };
+const BLOCK: Record<HomeKey, Key> = { path: 'bPath', upcoming: 'bUpcoming', done: 'bDone', habits: 'bHabits', week: 'bWeek', goals: 'bGoals', focus: 'bFocus', projects: 'bProjects', notes: 'bNotes' };
 
 export default function Today() {
-  const { tasks, notes, projects, sessions, habits, checks, day, settings } = useData();
+  const { tasks, notes, projects, sessions, habits, checks, goals, day, settings } = useData();
   const { t, dur, tn } = useI18n();
   const label = useDayLabel();
   const { t: tm } = useTimer(settings);
   const [editing, setEditing] = useState(false);
-  const open = tasks.filter((x) => !x.completedAt && isForToday(x, day));
+  const { open, done: finished, mine, focus } = useDaySummary();
   const isLate = (x: Task) => (x.due ? x.due < day : false) || (x.due !== day && !!x.deadline && x.deadline < day);
   const overdue = open.filter(isLate).sort(byDue);
   const todays = open.filter((x) => !isLate(x)).sort(byOrder);
   const doing = tasks.filter((x) => !x.completedAt && x.status === 'doing' && !isForToday(x, day)).sort(byDue);
   const next = tasks.filter((x) => !x.completedAt && x.due && x.due > day && x.due <= addDays(day, 7) && !isForToday(x, day) && x.status !== 'doing').sort(byDue);
-  const done = tasks.filter((x) => x.completedAt && toDay(new Date(x.completedAt)) === day).sort((a, b) => b.completedAt! - a.completedAt!);
-  const mine = sessions.filter((s) => s.day === day);
-  const focus = mine.reduce((a, s) => a + s.minutes, 0);
+  const done = finished.sort((a, b) => b.completedAt! - a.completedAt!);
   const blank = !tasks.length && !notes.length && !projects.length;
   const active = projects.filter((p) => p.status === 'active');
   const recent = notes.filter((n) => !n.archived).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt).slice(0, 5);
   const due = habits.filter((h) => !h.archived && h.days.includes(weekday(day)));
-  const pct = open.length + done.length ? Math.round((done.length / (open.length + done.length)) * 100) : 0;
+  const ticks = checksOf(checks);
+  const aims = goals.filter((g) => g.period !== 'once' || goalValue(g, tasks, sessions, day, settings.weekStart) < g.target);
 
   const moveAll = async () => {
     const prev = overdue.map((x) => ({ id: x.id, due: x.due, repeat: x.repeat, order: x.order }));
@@ -52,15 +52,26 @@ export default function Today() {
   const side: Partial<Record<HomeKey, ReactNode>> = {
     habits: due.length > 0 && (
       <section key="habits">
-        <header className="side-head"><h2>{t('bHabits')}</h2><a className="link" href="#/habits">{t('seeAll')}</a></header>
-        <TodayHabits list={due} done={checksOf(checks)} />
+        <header className="side-head"><h2>{t('bHabits')}<bdi className="n">{due.filter((h) => ticks.get(h.id)?.has(day)).length}/{due.length}</bdi></h2><a className="link" href="#/habits">{t('seeAll')}</a></header>
+        <TodayHabits list={due} done={ticks} />
+      </section>
+    ),
+    week: !blank && (
+      <section key="week">
+        <header className="side-head"><h2>{t('bWeek')}</h2><a className="link" href="#/stats">{t('stats')}</a></header>
+        <Week tasks={tasks} sessions={sessions} day={day} />
+      </section>
+    ),
+    goals: aims.length > 0 && (
+      <section key="goals">
+        <header className="side-head"><h2>{t('goals')}</h2><a className="link" href="#/habits">{t('seeAll')}</a></header>
+        <ul className="aims">{aims.slice(0, 4).map((g) => <Aim key={g.id} g={g} />)}</ul>
       </section>
     ),
     focus: !blank && (
       <section key="focus">
-        <header className="side-head"><h2>{t('focus')}</h2></header>
-        <div className="today-focus"><span className="two"><b>{dur(focus)}</b><small>{tn('session', mine.length)}</small></span>
-          <button type="button" className="btn sm" onClick={() => go('focus')}><Play />{t(tm.startedAt ? 'resume' : 'start')}</button></div>
+        <div className="today-focus"><button type="button" className="go" aria-label={`${t('focus')}: ${t(tm.startedAt ? 'resume' : 'start')}`} onClick={() => go('focus')}><Play /></button>
+          <span className="two"><h2>{t('focus')}</h2><small>{tn('session', mine.length)}</small></span><b key={focus}>{dur(focus)}</b></div>
       </section>
     ),
     projects: active.length > 0 && (
@@ -106,8 +117,7 @@ export default function Today() {
 
   return (
     <div className="page today">
-      <DayBand timed={[...todays, ...done].filter((x) => x.due === day && x.time)} path={shown.includes('path')} pct={pct}
-        stats={[[String(open.length), t('remaining')], [String(done.length), t('done')], [dur(focus), t('focused')]]} />
+      <HeroCard />
       <div className="today-cols">
         <div className="today-main">
           <QuickAdd defaults={{ due: day }} />
@@ -137,6 +147,21 @@ export default function Today() {
   );
 }
 
+function Aim({ g }: { g: Goal }) {
+  const { tasks, sessions, day, settings } = useData();
+  const { t, tn, dur } = useI18n();
+  const v = goalValue(g, tasks, sessions, day, settings.weekStart), end = goalEnd(g, day, settings.weekStart);
+  const left = end ? diffDays(end, day) : null, ok = v >= g.target, f = g.kind === 'focus' ? dur : String;
+  return (
+    <li>
+      <div><b className="el" dir="auto">{g.title}</b><bdi>{f(v)} / {f(g.target)}</bdi>
+        {g.kind === 'manual' && <><IconBtn label={`${t('less')}: ${g.title}`} disabled={!v} onClick={() => stepGoal(g.id, -1)}><Minus /></IconBtn><IconBtn label={`${t('plus')}: ${g.title}`} className="step" onClick={() => stepGoal(g.id, 1)}><Plus /></IconBtn></>}</div>
+      <i className={ok ? 'ok' : ''}><b style={{ width: `${Math.min(100, (v / g.target) * 100)}%` }} /></i>
+      {(ok || left !== null) && <small className={!ok && left! < 0 ? 'late' : ''}>{ok ? <><Check />{t('goalReached')}</> : left! < 0 ? tn('late', -left!) : left === 0 ? t('today') : tn('left', left!)}</small>}
+    </li>
+  );
+}
+
 function Customize({ onClose }: { onClose: () => void }) {
   const { settings: { home } } = useData();
   const { t } = useI18n();
@@ -162,62 +187,23 @@ function Customize({ onClose }: { onClose: () => void }) {
   );
 }
 
-const FROM = 5 * 60, TO = 24 * 60;
-
-/** The day drawn as an orbit: timed tasks sit on the path, the bright body is the present moment. */
-function DayBand({ timed, stats, path: showPath, pct }: { timed: Task[]; stats: [string, string][]; path: boolean; pct: number }) {
-  const { day } = useData();
-  const { t, df, lang } = useI18n();
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-  const rtl = lang === 'ar';
-  const W = 1000, H = 118, x0 = 20, x1 = 980, base = 92, lift = 70;
-  const f = (min: number) => Math.max(0, Math.min(1, (min - FROM) / (TO - FROM)));
-  const pt = (k: number) => {
-    const x = x0 + (x1 - x0) * k;
-    return { x: rtl ? W - x : x, y: base - lift * 4 * k * (1 - k) };
-  };
-  const path = (k: number) => Array.from({ length: 49 }, (_, i) => pt((k * i) / 48)).map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
-  const min = now.getHours() * 60 + now.getMinutes();
-  const k = f(min);
-  const me = pt(k);
-  const pos = (p: { x: number; y: number }) => ({ left: `${p.x / 10}%`, top: `${(p.y / H) * 100}%` });
-
-  const upNext = timed.filter((x) => !x.completedAt && toMinutes(x.time!) + x.duration > min).sort((a, b) => a.time!.localeCompare(b.time!))[0];
-
+/** Finished tasks of the last seven days. */
+function Week({ tasks, sessions, day }: { tasks: Task[]; sessions: FocusSession[]; day: string }) {
+  const { t, tn, df } = useI18n();
+  const rows = dayStats(tasks, sessions, day, 7), max = Math.max(3, ...rows.map((r) => r.done));
   return (
-    <section className={`band${showPath ? '' : ' flat'}`} aria-label={t('today')}>
-      <div className="band-top">
-        <h1>
-          <span>{df({ weekday: 'long' }).format(fromDay(day))}</span>
-          <small>{df({ day: 'numeric', month: 'long', year: 'numeric' }).format(fromDay(day))}</small>
-        </h1>
-        <dl className="band-stats">
-          {stats.map(([v, l]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}
-          <div className="band-pct"><dt className="sr">{t('percentDone')}</dt><dd title={t('percentDone')}><Ring pct={pct} size={58} width={4.4} color="var(--teal-hi)"><bdi>{pct}%</bdi></Ring></dd></div>
-        </dl>
-      </div>
-      {upNext && <button type="button" className="band-next" onClick={() => openTask(upNext.id)}>{t('nextUp')}<bdi>{upNext.time}</bdi><span className="el" dir="auto">{upNext.title}</span></button>}
-      {showPath && <div className="arc" style={{ aspectRatio: `${W}/${H}` }}>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-          <path d={path(1)} className="arc-all" vectorEffect="non-scaling-stroke" />
-          <path d={path(k)} className="arc-past" vectorEffect="non-scaling-stroke" />
-        </svg>
-        {[6, 12, 18].map((h) => {
-          const p = pt(f(h * 60));
-          return <bdi key={h} className="arc-h" style={{ left: `${p.x / 10}%` }}>{h}:00</bdi>;
+    <>
+      <p className="wk-sum"><b>{rows.reduce((a, r) => a + r.done, 0)}</b><span>{t('doneWeek')}</span><small>{tn('streakD', streak(tasks, day))}</small></p>
+      <ul className="wk">
+        {rows.map((r) => {
+          const d = df({ weekday: 'long' }).format(fromDay(r.day));
+          return (
+            <li key={r.day} className={r.day === day ? 'now' : ''} title={`${d}: ${r.done}`}>
+              <span className="sr">{d}</span><b>{r.done || ''}</b><i style={{ height: `${(r.done / max) * 100}%` }} /><small aria-hidden="true">{df({ weekday: 'narrow' }).format(fromDay(r.day))}</small>
+            </li>
+          );
         })}
-        {timed.map((x) => (
-          <button type="button" key={x.id} className={`arc-t p${x.priority}${x.completedAt ? ' done' : ''}`} style={pos(pt(f(toMinutes(x.time!))))}
-            onClick={() => openTask(x.id)} aria-label={`${x.time} ${x.title}`}>
-            <span className="tip"><bdi>{x.time}</bdi> {x.title}</span>
-          </button>
-        ))}
-        <span className="arc-now" style={pos(me)} title={t('now')} />
-      </div>}
-    </section>
+      </ul>
+    </>
   );
 }

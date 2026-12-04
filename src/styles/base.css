@@ -1,21 +1,21 @@
 /* ---------- Tokens ---------- */
 :root {
-  --bg: #fff; --bg2: #f4f7fa; --bg3: #eaf0f5; --line: #e2e9ef; --track: #dde6ed;
+  --canvas: #f2f5f9; --well: #e5ebf2; --bg: #fff; --bg2: #f4f7fa; --bg3: #eaf0f5; --line: #e2e9ef; --track: #dde6ed;
   --ink: #0b1a30; --ink2: #45566c; --ink3: #607188;
   --navy: #0b1a30; --side: #0b1a30; --side-ink: #b4c3d6; --side-hover: #15294a; --side-on: #1a3157;
   --teal: #12a799; --teal-hi: #2bd4c3; --teal-tx: #07766c; --teal-bg: #e2f5f3; --on-teal: #04201d;
   --red: #d63d45; --red-bg: #fdeeee; --p3: #dc444c; --p2: #cf8610; --p1: #3b7dd1; --slate: #7a8ba3; --mark: #fff0b8;
   --pop: #fff; --shadow: 0 1px 2px rgb(11 26 48 / .06), 0 12px 32px rgb(11 26 48 / .16); --scrim: rgb(11 26 48 / .42);
-  --r: 10px; --ease: cubic-bezier(.2, .8, .3, 1); --nav-h: 0px;
+  --r: 10px; --card: 18px; --lift: 0 1px 2px rgb(11 26 48 / .05), 0 6px 20px rgb(11 26 48 / .05); --ease: cubic-bezier(.2, .8, .3, 1); --nav-h: 0px;
   color-scheme: light;
 }
 [data-theme='dark'] {
-  --bg: #0a1628; --bg2: #101f37; --bg3: #172a48; --line: #1c2f4d; --track: #20365a;
+  --canvas: #070f1c; --well: #132139; --bg: #0e1a2e; --bg2: #14233c; --bg3: #1b2e4d; --line: #1d2f4c; --track: #263c60;
   --ink: #eef4fa; --ink2: #b0bfd2; --ink3: #8a9db5;
-  --navy: #10223d; --side: #071120; --side-hover: #0f1f38; --side-on: #152a4a;
+  --navy: #10223d; --side: #0b1627; --side-hover: #13233c; --side-on: #1a3050;
   --teal: #1fc0b0; --teal-tx: #4adccd; --teal-bg: #0f3140;
   --red: #ff7d83; --red-bg: #34202f; --p3: #f2646b; --p2: #e5a23a; --p1: #5f9dea; --mark: #5b4a12;
-  --pop: #13243f; --shadow: 0 0 0 1px #213758, 0 16px 40px rgb(0 0 0 / .5); --scrim: rgb(2 8 18 / .62);
+  --lift: 0 0 0 1px #17273f; --pop: #13243f; --shadow: 0 0 0 1px #213758, 0 16px 40px rgb(0 0 0 / .5); --scrim: rgb(2 8 18 / .62);
   color-scheme: dark;
 }
 
@@ -24,7 +24,7 @@
 * { margin: 0; }
 html { -webkit-text-size-adjust: 100%; }
 body {
-  background: var(--bg); color: var(--ink); font: 400 15px/1.6 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  background: var(--canvas); color: var(--ink); font: 400 15px/1.6 'IBM Plex Sans Arabic', system-ui, sans-serif;
   overflow: hidden; -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
 }
 button, input, textarea, select { font: inherit; color: inherit; }
