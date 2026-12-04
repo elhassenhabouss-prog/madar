@@ -1,0 +1,12 @@
+node_modules
+dist
+shots
+fail-*.png
+
+# Personal data and secrets never belong in this repository
+madar-*.json
+*backup*.json
+.env*
+.claude
+*.local
+*.log

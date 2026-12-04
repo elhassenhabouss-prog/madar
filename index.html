@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#0b1a30" />
+    <meta name="description" content="مَدار: المهام والملاحظات والمشاريع والتخطيط الشخصي، محليًا ودون إنترنت" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <title>مَدار | MADAR</title>
+    <script>
+      // Paint the right theme and direction before the app loads.
+      try {
+        var b = JSON.parse(localStorage.getItem('madar-boot') || '{}'), h = document.documentElement;
+        var d = b.theme === 'dark' || ((b.theme || 'system') === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        h.dataset.theme = d ? 'dark' : 'light';
+        if (b.lang === 'fr') { h.lang = 'fr'; h.dir = 'ltr'; }
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
