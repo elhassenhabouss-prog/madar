@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, defaults } from './db';
+import { db, defaults, HOME } from './db';
 import { diffDays, fromDay, today } from './dates';
 import { makeI18n, type I18n } from './i18n';
-import type { FocusSession, Folder, Note, Project, Settings, Task } from './types';
+import type { Check, FocusSession, Folder, Goal, Habit, Note, Project, Review, Settings, Task } from './types';
 
 export interface Data {
   tasks: Task[];
@@ -11,6 +11,12 @@ export interface Data {
   folders: Folder[];
   projects: Project[];
   sessions: FocusSession[];
+  habits: Habit[];
+  checks: Check[];
+  goals: Goal[];
+  reviews: Review[];
+  /** everything above leaves out what is in the trash, which is here */
+  trash: { tasks: Task[]; notes: Note[]; projects: Project[] };
   settings: Settings;
   /** current local day; changes at midnight */
   day: string;
@@ -23,7 +29,9 @@ const I18nCtx = createContext<I18n>(makeI18n('ar'));
 export async function loadSettings(): Promise<Settings> {
   const row = await db.meta.get('settings');
   const lang = navigator.language.startsWith('fr') ? 'fr' : 'ar';
-  return { ...defaults(lang), ...(row?.value as Partial<Settings> | undefined) };
+  const s = { ...defaults(lang), ...(row?.value as Partial<Settings> | undefined) };
+  // Home blocks introduced by an update show up for people who already arranged theirs.
+  return { ...s, home: [...s.home.filter((h) => HOME.includes(h.k)), ...HOME.filter((k) => !s.home.some((h) => h.k === k)).map((k) => ({ k, on: true }))] };
 }
 export const saveSettings = (patch: Partial<Settings>) =>
   db.transaction('rw', db.meta, async () => {
@@ -63,6 +71,10 @@ export function StoreProvider({ initial, children }: { initial: Settings; childr
   const folders = useLiveQuery(() => db.folders.toArray(), []);
   const projects = useLiveQuery(() => db.projects.toArray(), []);
   const sessions = useLiveQuery(() => db.sessions.toArray(), []);
+  const habits = useLiveQuery(() => db.habits.toArray(), []);
+  const checks = useLiveQuery(() => db.checks.toArray(), []);
+  const goals = useLiveQuery(() => db.goals.toArray(), []);
+  const reviews = useLiveQuery(() => db.reviews.toArray(), []);
   const settings = useLiveQuery(loadSettings, []) ?? initial;
   const day = useDay();
 
@@ -76,15 +88,19 @@ export function StoreProvider({ initial, children }: { initial: Settings; childr
 
   const i18n = useMemo(() => makeI18n(settings.lang), [settings.lang]);
   const value = useMemo<Data | null>(() => {
-    if (!tasks || !notes || !folders || !projects || !sessions) return null;
+    if (!tasks || !notes || !folders || !projects || !sessions || !habits || !checks || !goals || !reviews) return null;
+    const live = <T extends { deletedAt: number | null }>(l: T[]) => l.filter((x) => !x.deletedAt);
+    const gone = <T extends { deletedAt: number | null }>(l: T[]) => l.filter((x) => x.deletedAt).sort((a, b) => b.deletedAt! - a.deletedAt!);
+    const byAge = <T extends { createdAt: number }>(l: T[]) => [...l].sort((a, b) => a.createdAt - b.createdAt);
+    const T = live(tasks), P = byAge(live(projects));
     return {
-      tasks, notes, sessions, settings, day,
-      folders: [...folders].sort((a, b) => a.createdAt - b.createdAt),
-      projects: [...projects].sort((a, b) => a.createdAt - b.createdAt),
-      projectById: new Map(projects.map((p) => [p.id, p])),
-      taskById: new Map(tasks.map((t) => [t.id, t])),
+      tasks: T, notes: live(notes), sessions, checks, reviews, settings, day,
+      folders: byAge(folders), projects: P, habits: byAge(habits), goals: byAge(goals),
+      trash: { tasks: gone(tasks), notes: gone(notes), projects: gone(projects) },
+      projectById: new Map(P.map((p) => [p.id, p])),
+      taskById: new Map(T.map((t) => [t.id, t])),
     };
-  }, [tasks, notes, folders, projects, sessions, settings, day]);
+  }, [tasks, notes, folders, projects, sessions, habits, checks, goals, reviews, settings, day]);
 
   if (!value) return null;
   return (

@@ -9,6 +9,7 @@ import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
 import '@fontsource/ibm-plex-sans-arabic/latin-700.css';
 import './styles/base.css';
 import './styles/pages.css';
+import './styles/v2.css';
 import './lib/install';
 import App from './App';
 import { applyTheme, loadSettings, StoreProvider } from './lib/store';

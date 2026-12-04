@@ -1,16 +1,18 @@
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { AlarmClock, CalendarDays, ChevronDown, Flag, Folder, Hash, Inbox, Layers, ListTree, MoreHorizontal, Plus, Repeat, Timer as TimerIcon, Trash2, X } from 'lucide-react';
+import { memo, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { AlarmClock, ArrowRight, BellRing, CalendarClock, CalendarDays, CalendarPlus, ChevronDown, CircleDashed, CirclePlay, Clock, FileText, Flag, Folder, Hash, Inbox, Layers, ListTree, MoreHorizontal, Plus, Repeat, Sun, Timer as TimerIcon, Trash2, Unlink, X } from 'lucide-react';
 import * as A from '../lib/actions';
 import { db, uid } from '../lib/db';
 import { nextDue } from '../lib/recurrence';
-import { toDay } from '../lib/dates';
+import { addDays, toDay, toTime } from '../lib/dates';
+import { grab, useDrop } from '../lib/drag';
+import { fold } from '../lib/text';
 import { parseQuick } from '../lib/parse';
 import { closeTask, go, openTask } from '../lib/router';
 import { useData, useDayLabel, useI18n } from '../lib/store';
 import { armSound, timer } from '../lib/timer';
 import type { Priority, Subtask, Task } from '../lib/types';
-import { PriorityMenu, ProjectMenu, repeatLabel, SchedulePanel, type Sched } from './pickers';
-import { AutoText, colorOf, IconBtn, MenuItem, Pop, toast, useDraft, useLayer } from './ui';
+import { DateMenu, PriorityMenu, ProjectMenu, repeatLabel, SchedulePanel, type Sched } from './pickers';
+import { AutoText, colorOf, IconBtn, MenuItem, Pop, Seg, toast, useDraft, useLayer, useLimit } from './ui';
 
 /* ---------- Completing and deleting ---------- */
 export function useTaskActions() {
@@ -24,6 +26,11 @@ export function useTaskActions() {
       const text = x.repeat && x.due ? t('taskDoneNext', { d: label(nextDue(x.due, x.repeat, day)) }) : t('taskDone');
       toast(text, { label: t('undo'), run: () => A.toggleTask(x.id, day) });
     },
+    move: async (x: Task, patch: Partial<Task>) => {
+      const prev = { due: x.due, time: x.time, repeat: x.repeat, order: x.order };
+      await A.updateTask(x.id, patch);
+      if (patch.due) toast(t('moved', { d: label(patch.due) + (patch.time ? ` ${patch.time}` : '') }), { label: t('undo'), run: () => A.updateTask(x.id, prev) });
+    },
     remove: async (x: Task) => {
       const undo = await A.removeTask(x.id);
       toast(t('taskDeleted'), { label: t('undo'), run: undo });
@@ -31,10 +38,10 @@ export function useTaskActions() {
   };
 }
 
-export function CheckOrb({ task, onToggle, small }: { task: Pick<Task, 'title' | 'priority'> & { done: boolean }; onToggle: () => void; small?: boolean }) {
+export function CheckOrb({ task, onToggle, small }: { task: Pick<Task, 'title' | 'priority'> & { done: boolean; status?: Task['status'] }; onToggle: () => void; small?: boolean }) {
   const { t } = useI18n();
   return (
-    <button type="button" role="checkbox" aria-checked={task.done} className={`orb p${task.priority}${small ? ' sm' : ''}`}
+    <button type="button" role="checkbox" aria-checked={task.done} className={`orb p${task.priority}${small ? ' sm' : ''}${task.status === 'doing' && !task.done ? ' doing' : ''}`}
       aria-label={t(task.done ? 'reopen' : 'complete', { t: task.title })} onClick={(e) => { e.stopPropagation(); onToggle(); }}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M7.8 12.4l2.9 2.8 5.6-6" /></svg>
     </button>
@@ -42,10 +49,11 @@ export function CheckOrb({ task, onToggle, small }: { task: Pick<Task, 'title' |
 }
 
 /* ---------- Row ---------- */
-export const TaskRow = memo(function TaskRow({ task, hideDate, hideProject, draggable }: { task: Task; hideDate?: boolean; hideProject?: boolean; draggable?: boolean }) {
+export const TaskRow = memo(function TaskRow({ task, hideDate, hideProject, drag }: { task: Task; hideDate?: boolean; hideProject?: boolean; drag?: boolean }) {
   const { day, projectById } = useData();
   const i18n = useI18n();
   const label = useDayLabel();
+  const { t } = i18n;
   const { toggle } = useTaskActions();
   const [leaving, setLeaving] = useState(false);
   const alive = useRef(true);
@@ -75,25 +83,62 @@ export const TaskRow = memo(function TaskRow({ task, hideDate, hideProject, drag
   if (task.repeat) meta.push(<span key="r" title={repeatLabel(task.repeat, i18n)}><Repeat /></span>);
   if (task.subtasks.length) meta.push(<span key="s"><ListTree /><bdi>{subDone}/{task.subtasks.length}</bdi></span>);
   if (project && !hideProject) meta.push(<span key="p"><i className="pdot" style={{ background: colorOf(project.color) }} />{project.name}</span>);
+  if (task.deadline && !task.completedAt) meta.push(<span key="l" className={task.deadline < day ? 'late' : task.deadline === day ? 'now' : ''}><CalendarClock />{t('dueBy', { d: label(task.deadline) })}</span>);
+  if (task.noteId) meta.push(<span key="n" title={t('linkedNote')}><FileText /></span>);
   for (const g of task.tags) meta.push(<span key={'#' + g} className="tag">#{g}</span>);
 
   return (
-    <li className={`row${done ? ' done' : ''}`} data-id={task.id} draggable={draggable}
-      onDragStart={(e) => { e.dataTransfer.setData('text/madar-task', task.id); e.dataTransfer.effectAllowed = 'move'; }}>
+    <li className={`row${done ? ' done' : ''}`} data-id={task.id} onPointerDown={drag ? (e) => grab(e, task.id) : undefined}>
       <CheckOrb task={{ ...task, done }} onToggle={onToggle} />
       <button type="button" className="row-main" onClick={open}>
         <span className="row-title" dir="auto">{task.title}</span>
         {meta.length > 0 && <span className="row-meta">{meta}</span>}
       </button>
+      <Pop label={t('rowMenu', { t: task.title })} trigger={(b) => <IconBtn label={t('rowMenu', { t: task.title })} className="row-more" {...b}><MoreHorizontal /></IconBtn>}>
+        {(close) => <RowMenu task={task} close={close} />}
+      </Pop>
     </li>
   );
 });
 
-export function TaskGroup({ title, tasks, action, collapsed, tone, ...rowProps }: { title?: string; tasks: Task[]; action?: ReactNode; collapsed?: boolean; tone?: 'late'; hideDate?: boolean; hideProject?: boolean }) {
+/** Postponing, status, focus and delete without opening the task. */
+function RowMenu({ task, close }: { task: Task; close: () => void }) {
+  const { day, settings } = useData();
+  const { t } = useI18n();
+  const act = useTaskActions();
+  const [picking, setPicking] = useState(false);
+  const run = (f: () => unknown) => () => { close(); void f(); };
+  if (picking) return <DateMenu value={task.due} onPick={(due) => { close(); void act.move(task, { due }); }} />;
+  const soon = Math.ceil((new Date().getHours() * 60 + new Date().getMinutes() + 60) / 15) * 15;
+  return (
+    <>
+      {!task.completedAt && (
+        <>
+          <p className="pop-t">{t('snooze')}</p>
+          {task.due && task.due < day && <MenuItem icon={<Sun />} onClick={run(() => act.move(task, { due: day }))}>{t('today')}</MenuItem>}
+          {task.time && task.due === day && soon < 1440 && <MenuItem icon={<Clock />} onClick={run(() => act.move(task, { due: day, time: toTime(soon) }))}>{t('laterToday')}</MenuItem>}
+          <MenuItem icon={<CalendarDays />} onClick={run(() => act.move(task, { due: addDays(day, 1) }))}>{t('tomorrow')}</MenuItem>
+          <MenuItem icon={<CalendarPlus />} onClick={run(() => act.move(task, { due: addDays(day, 7) }))}>{t('nextWeek')}</MenuItem>
+          <MenuItem icon={<CalendarClock />} onClick={() => setPicking(true)}>{t('pickDate')}</MenuItem>
+          <hr />
+          <MenuItem icon={task.status === 'doing' ? <CircleDashed /> : <CirclePlay />} onClick={run(() => A.updateTask(task.id, { status: task.status === 'doing' ? 'todo' : 'doing' }))}>{t(task.status === 'doing' ? 'stopTask' : 'startTask')}</MenuItem>
+          <MenuItem icon={<TimerIcon />} onClick={run(() => { armSound(); timer.focusOn(task.id, settings); go('focus'); })}>{t('startFocus')}</MenuItem>
+        </>
+      )}
+      <MenuItem icon={<Trash2 />} danger onClick={run(() => act.remove(task))}>{t('del')}</MenuItem>
+    </>
+  );
+}
+
+export interface GroupDrop { /** what landing in this group changes */ patch: Partial<Task>; /** keep the exact place it was dropped at */ sort: boolean }
+export function TaskGroup({ title, tasks, action, collapsed, tone, drop, drag, ...rowProps }: { title?: string; tasks: Task[]; action?: ReactNode; collapsed?: boolean; tone?: 'late'; hideDate?: boolean; hideProject?: boolean; drop?: GroupDrop; drag?: boolean }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(!collapsed);
+  const zone = useTaskDrop<HTMLElement>(tasks.length ? drop : undefined);
+  const { shown, more } = useLimit(tasks);
   if (!tasks.length) return null;
   return (
-    <section className="group">
+    <section className="group" ref={zone}>
       {title && (
         <header className="group-head">
           <h2>
@@ -101,19 +146,41 @@ export function TaskGroup({ title, tasks, action, collapsed, tone, ...rowProps }
               <ChevronDown className="chev" />{title}<span className="n">{tasks.length}</span>
             </button>
           </h2>
-          {action}
+          {action ?? (drop?.sort && open && tasks.some((x) => x.order !== null) && <button type="button" className="link quiet" onClick={() => A.autoOrder(tasks.map((x) => x.id))}>{t('autoSort')}</button>)}
         </header>
       )}
-      {open && <ul className="rows">{tasks.map((x) => <TaskRow key={x.id} task={x} {...rowProps} />)}</ul>}
+      {open && <ul className="rows">{shown.map((x) => <TaskRow key={x.id} task={x} drag={drag ?? !!drop} {...rowProps} />)}</ul>}
+      {open && more}
     </section>
   );
 }
 
+/** Registers a list that accepts dragged tasks, with undo. */
+export function useTaskDrop<T extends HTMLElement>(drop: GroupDrop | undefined) {
+  const { t } = useI18n();
+  const { day } = useData();
+  return useDrop<T>(drop && (async (id, ids) => {
+    const x = await db.tasks.get(id);
+    if (!x) return;
+    const same = Object.entries(drop.patch).every(([k, v]) => (k === 'completedAt' ? !!x.completedAt === !!v : x[k as keyof Task] === v));
+    if (drop.sort) {
+      const undo = await A.arrange(ids, id, drop.patch, day);
+      if (!same) toast(t('done_'), { label: t('undo'), run: undo });
+      return;
+    }
+    if (same) return;
+    await A.updateTask(id, drop.patch);
+    toast(t('done_'), { label: t('undo'), run: () => db.tasks.put(x) });
+  }), drop?.sort);
+}
+
 export const byDue = (a: Task, b: Task) =>
   (a.due ?? '9').localeCompare(b.due ?? '9') || (a.time ?? '99').localeCompare(b.time ?? '99') || b.priority - a.priority || a.createdAt - b.createdAt;
+/** Places chosen by hand first, then the automatic order. */
+export const byOrder = (a: Task, b: Task) => (a.order ?? 1e9) - (b.order ?? 1e9) || byDue(a, b);
 
 /* ---------- Quick add ---------- */
-type Defaults = Partial<Pick<Task, 'due' | 'time' | 'projectId' | 'sectionId' | 'duration'>>;
+type Defaults = Partial<Pick<Task, 'due' | 'time' | 'projectId' | 'sectionId' | 'duration' | 'status'>>;
 export function QuickAdd({ defaults = {}, autoFocus, onAdded, compact }: { defaults?: Defaults; autoFocus?: boolean; onAdded?: (t: Task) => void; compact?: boolean }) {
   const { day, projectById } = useData();
   const i18n = useI18n();
@@ -139,7 +206,7 @@ export function QuickAdd({ defaults = {}, autoFocus, onAdded, compact }: { defau
   const submit = async () => {
     if (!p.title) return;
     try {
-      const x = await A.createTask({ title: p.title, tags: p.tags, ...eff, sectionId: eff.projectId === defaults.projectId ? defaults.sectionId ?? null : null });
+      const x = await A.createTask({ title: p.title, tags: p.tags, status: defaults.status ?? 'todo', ...eff, sectionId: eff.projectId === defaults.projectId ? defaults.sectionId ?? null : null });
       setText('');
       setOver({});
       input.current?.focus();
@@ -203,7 +270,9 @@ export function TaskPanel({ id }: { id: string }) {
 }
 
 function Detail({ task }: { task: Task }) {
-  const { projectById, settings, tasks } = useData();
+  const { projectById, settings, tasks, notes: allNotes, day } = useData();
+  const note = task.noteId ? allNotes.find((n) => n.id === task.noteId) : undefined;
+  const known = [...tasks, ...allNotes].flatMap((x) => x.tags);
   const i18n = useI18n();
   const { t } = i18n;
   const label = useDayLabel();
@@ -240,6 +309,11 @@ function Detail({ task }: { task: Task }) {
           onBlur={() => { flushTitle(); if (!title.trim()) setTitle(task.title); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
 
+        <Seg label={t('status')} value={task.completedAt ? 'done' : task.status} options={[['todo', t('sTodo')], ['doing', t('sDoing')], ['done', t('sDone')]]}
+          onChange={async (v) => {
+            if ((v === 'done') !== !!task.completedAt) await act.toggle(task);
+            if (v !== 'done') await up({ status: v });
+          }} />
         <dl className="props">
           <dt><CalendarDays />{t('date')}</dt>
           <dd>
@@ -249,6 +323,28 @@ function Detail({ task }: { task: Task }) {
             </Pop>
           </dd>
           {task.repeat && <><dt><Repeat />{t('repeat')}</dt><dd><span className="prop static">{repeatLabel(task.repeat, i18n)}</span></dd></>}
+          {task.time && (
+            <>
+              <dt><BellRing />{t('remind')}</dt>
+              <dd>
+                <select className="prop-sel" aria-label={t('remind')} value={task.remind ?? 'none'} onChange={(e) => {
+                  void up({ remind: e.target.value === 'none' ? null : Number(e.target.value) });
+                  if (!settings.reminders && e.target.value !== 'none') toast(t('remindersOff'), { label: t('settings'), run: () => go('settings') });
+                }}>
+                  <option value="none">{t('rNone')}</option>
+                  <option value={0}>{t('rAt')}</option>
+                  {[5, 10, 30, 60].map((m) => <option key={m} value={m}>{t('rBefore', { d: i18n.dur(m) })}</option>)}
+                  <option value={1440}>{t('rDay')}</option>
+                </select>
+              </dd>
+            </>
+          )}
+          <dt><CalendarClock />{t('finalDate')}</dt>
+          <dd>
+            <Pop label={t('finalDate')} trigger={(b) => <button type="button" className={`prop${task.deadline && !task.completedAt && task.deadline < day ? ' late' : ''}`} {...b}>{task.deadline ? label(task.deadline, true) : <em>{t('setDeadline')}</em>}</button>}>
+              {(close) => <DateMenu value={task.deadline} clear onPick={(deadline) => { close(); void up({ deadline }); }} />}
+            </Pop>
+          </dd>
           <dt><Flag />{t('priority')}</dt>
           <dd>
             <Pop label={t('priority')} trigger={(b) => <button type="button" className="prop" {...b}>{task.priority ? <><Flag className={`flag p${task.priority}`} />{t(`p${task.priority}`)}</> : <em>{t('p0')}</em>}</button>}>
@@ -273,8 +369,21 @@ function Detail({ task }: { task: Task }) {
               </dd>
             </>
           )}
+          <dt><FileText />{t('linkedNote')}</dt>
+          <dd className="prop-note">
+            {note ? (
+              <>
+                <button type="button" className="prop" onClick={() => go(`notes/${note.id}`)}><span className="el" dir="auto">{note.title || t('untitled')}</span><ArrowRight className="flip" /></button>
+                <IconBtn label={t('unlink')} onClick={() => up({ noteId: null })}><Unlink /></IconBtn>
+              </>
+            ) : (
+              <Pop label={t('linkNote')} trigger={(b) => <button type="button" className="prop" {...b}><em>{t('linkNote')}</em></button>}>
+                {(close) => <NoteMenu task={task} close={close} onPick={(noteId) => up({ noteId })} />}
+              </Pop>
+            )}
+          </dd>
           <dt><Hash />{t('tags')}</dt>
-          <dd><TagEditor tags={task.tags} all={tasks} onChange={(tags) => up({ tags })} /></dd>
+          <dd><TagEditor tags={task.tags} all={known} onChange={(tags) => up({ tags })} /></dd>
         </dl>
 
         <Subtasks task={task} />
@@ -289,10 +398,25 @@ function Detail({ task }: { task: Task }) {
   );
 }
 
-function TagEditor({ tags, all, onChange }: { tags: string[]; all: Task[]; onChange: (t: string[]) => void }) {
+function NoteMenu({ task, close, onPick }: { task: Task; close: () => void; onPick: (id: string) => unknown }) {
+  const { notes } = useData();
+  const { t } = useI18n();
+  const [q, setQ] = useState('');
+  const list = notes.filter((n) => fold(`${n.title} ${n.text.slice(0, 200)}`).includes(fold(q.trim()))).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
+  return (
+    <div className="pick-note">
+      <div className="pop-form"><input data-autofocus type="search" dir="auto" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('filterNotes')} aria-label={t('filterNotes')} /></div>
+      <MenuItem icon={<Plus />} onClick={async () => { close(); const n = await A.createNote({ title: task.title, projectId: task.projectId }); await onPick(n.id); go(`notes/${n.id}`); }}>{t('createLinked')}</MenuItem>
+      {list.map((n) => <MenuItem key={n.id} icon={<FileText />} onClick={() => { close(); void onPick(n.id); }}>{n.title || n.text.slice(0, 60) || t('untitled')}</MenuItem>)}
+    </div>
+  );
+}
+
+export function TagEditor({ tags, all, onChange }: { tags: string[]; all: string[]; onChange: (t: string[]) => void }) {
+  const listId = useId();
   const { t } = useI18n();
   const [v, setV] = useState('');
-  const known = [...new Set(all.flatMap((x) => x.tags))].filter((x) => !tags.includes(x));
+  const known = [...new Set(all)].filter((x) => !tags.includes(x));
   const add = () => {
     const x = v.trim().replace(/^#/, '').replace(/\s+/g, '-');
     if (x && !tags.includes(x)) onChange([...tags, x]);
@@ -303,12 +427,12 @@ function TagEditor({ tags, all, onChange }: { tags: string[]; all: Task[]; onCha
       {tags.map((g) => (
         <span key={g} className="chip set">#{g}<button type="button" aria-label={t('removeTag', { t: g })} onClick={() => onChange(tags.filter((x) => x !== g))}><X /></button></span>
       ))}
-      <input list="all-tags" value={v} dir="auto" placeholder={t('addTag')} aria-label={t('addTag')} onChange={(e) => setV(e.target.value)} onBlur={add}
+      <input list={listId} value={v} dir="auto" placeholder={t('addTag')} aria-label={t('addTag')} onChange={(e) => setV(e.target.value)} onBlur={add}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ',' || e.key === '،') { e.preventDefault(); add(); }
           if (e.key === 'Backspace' && !v && tags.length) onChange(tags.slice(0, -1));
         }} />
-      <datalist id="all-tags">{known.map((x) => <option key={x} value={x} />)}</datalist>
+      <datalist id={listId}>{known.map((x) => <option key={x} value={x} />)}</datalist>
     </span>
   );
 }

@@ -7,7 +7,7 @@ import { fold, highlight } from '../lib/text';
 import { search } from '../lib/search';
 import { db } from '../lib/db';
 import * as A from '../lib/actions';
-import { exportBackup, importBackup, parseBackup } from '../lib/backup';
+import { exportBackup, importBackup, parseBackup, readBackup, restoreSafety, safetyAt } from '../lib/backup';
 import { onTime, streak } from '../lib/stats';
 
 const NOW = '2026-12-04'; // Friday
@@ -109,33 +109,42 @@ describe('storage', () => {
     await A.updateTask(t.id, { due: null });
     expect(await db.tasks.get(t.id)).toMatchObject({ due: null, time: null, repeat: null });
   });
-  it('deleting a project is undoable', async () => {
+  it('a deleted project waits in the trash with its tasks, and comes back whole', async () => {
     const p = await A.createProject({ name: 'p' });
     await A.createTask({ title: 'x', projectId: p.id });
     const n = await A.createNote({ projectId: p.id });
     const undo = await A.removeProject(p.id);
-    expect(await db.tasks.count()).toBe(0);
-    expect((await db.notes.get(n.id))!.projectId).toBeNull();
+    expect((await db.tasks.toArray()).every((t) => t.deletedAt)).toBe(true);
+    expect((await db.notes.get(n.id))!.deletedAt).toBeNull();
     await undo();
-    expect(await db.tasks.count()).toBe(1);
+    expect((await db.tasks.toArray()).map((t) => t.deletedAt)).toEqual([null]);
+    expect((await db.projects.get(p.id))!.deletedAt).toBeNull();
     expect((await db.notes.get(n.id))!.projectId).toBe(p.id);
   });
   it('backup round-trips, and merge keeps the newer copy', async () => {
     const t = await A.createTask({ title: 'قديم', due: NOW, tags: ['a'] });
     await A.createNote({ title: 'n', doc: { type: 'doc', content: [] }, text: 'نص' });
-    const before = await exportBackup(db);
-    const b = parseBackup(JSON.stringify(before));
-    expect(b.data).toEqual(before.data);
+    const { blob, ext } = await exportBackup(db);
+    expect(ext).toBe('json');
+    const b = await readBackup(blob);
+    expect(b.data.tasks).toEqual(await db.tasks.toArray());
+    expect(b.data.notes).toEqual(await db.notes.toArray());
     await db.tasks.update(t.id, { title: 'جديد', updatedAt: t.updatedAt + 10 });
     await importBackup(db, b, 'merge');
     expect((await db.tasks.get(t.id))!.title).toBe('جديد');
     await importBackup(db, b, 'replace');
     expect((await db.tasks.get(t.id))!.title).toBe('قديم');
+    expect(await db.tasks.count()).toBe(1);
+    // The state before the import is one step away, in both directions.
+    expect(await safetyAt(db)).toBeGreaterThan(0);
+    await restoreSafety(db);
+    expect((await db.tasks.get(t.id))!.title).toBe('جديد');
   });
   it('rejects foreign files and repairs damaged records', async () => {
-    expect(() => parseBackup('nope')).toThrow('json');
-    expect(() => parseBackup('{"a":1}')).toThrow('format');
-    const b = parseBackup(JSON.stringify({
+    await expect(parseBackup('nope')).rejects.toThrow('json');
+    await expect(parseBackup('{"a":1}')).rejects.toThrow('format');
+    await expect(parseBackup('{"app":"madar","version":9,"data":{}}')).rejects.toThrow('version');
+    const b = await parseBackup(JSON.stringify({
       app: 'madar', version: 1,
       data: { tasks: [{ id: '1', title: 5, due: '2026-99-99', time: 'zz', priority: 77, projectId: 'ghost' }, { title: 'no id' }, null] },
     }));

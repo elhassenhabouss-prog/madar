@@ -1,8 +1,29 @@
+import { useEffect, useState } from 'react';
 import { Check, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
-import { useData, useI18n } from '../lib/store';
+import { saveSettings, useData, useI18n } from '../lib/store';
 import { armSound, clock, finish, timer, useTimer, type Mode } from '../lib/timer';
 import { byDue } from '../components/tasks';
 import { Ring, Seg, toast } from '../components/ui';
+
+const PRESETS: Record<Mode, number[]> = { focus: [15, 25, 45, 60], short: [3, 5, 10], long: [15, 20, 30] };
+const FIELD = { focus: 'focusMin', short: 'shortMin', long: 'longMin' } as const;
+
+/** Length of the next session, chosen where it is started. */
+function Length({ mode }: { mode: Mode }) {
+  const { settings } = useData();
+  const { t } = useI18n();
+  const cur = settings[FIELD[mode]];
+  const [v, setV] = useState(String(cur));
+  useEffect(() => setV(String(cur)), [cur]);
+  const set = (n: number) => saveSettings({ [FIELD[mode]]: n });
+  const commit = () => { const n = Math.round(Math.min(180, Math.max(1, Number(v) || cur))); setV(String(n)); if (n !== cur) void set(n); };
+  return (
+    <div className="lengths" role="group" aria-label={t('duration')}>
+      {PRESETS[mode].map((m) => <button type="button" key={m} className="chip" aria-pressed={m === cur} onClick={() => set(m)}>{m}</button>)}
+      <label className="num-in"><input type="number" inputMode="numeric" min={1} max={180} value={v} aria-label={t('customMin')} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />{t('minutes')}</label>
+    </div>
+  );
+}
 
 export default function Focus() {
   const { settings, tasks, taskById, sessions, day } = useData();
@@ -30,6 +51,7 @@ export default function Focus() {
           <span className="dial-r" aria-hidden="true">{[0, 1, 2, 3].map((i) => <i key={i} className={i < tm.round % 4 ? 'on' : ''} />)}</span>
         </Ring>
       </div>
+      {!touched && <Length key={tm.mode} mode={tm.mode} />}
       <div className="dial-c">
         {running
           ? <button type="button" className="btn big" onClick={() => timer.pause(tm)}><Pause />{t('pause')}</button>

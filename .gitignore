@@ -5,6 +5,7 @@ fail-*.png
 
 # Personal data and secrets never belong in this repository
 madar-*.json
+*.madar
 *backup*.json
 .env*
 .claude

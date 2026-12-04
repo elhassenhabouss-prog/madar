@@ -1,5 +1,14 @@
 import Dexie, { type Table } from 'dexie';
-import type { FocusSession, Folder, Note, Project, Settings, Task } from './types';
+import type { Check, FocusSession, Folder, Goal, Habit, HomeKey, Note, Project, Review, Settings, StoredFile, Task } from './types';
+
+/**
+ * Fields added after 1.0. They are supplied when a record is read, so moving to 2.0 never rewrites existing data:
+ * old records stay byte for byte as they were until the person edits them.
+ */
+export const TASK_0 = { status: 'todo', deadline: null, remind: 0, order: null, noteId: null, deletedAt: null } as const;
+export const NOTE_0 = { favorite: false, archived: false, tags: [] as string[], deletedAt: null };
+export const FOLDER_0 = { parentId: null };
+export const PROJECT_0 = { start: null, goals: [], deletedAt: null };
 
 export class MadarDB extends Dexie {
   tasks!: Table<Task, string>;
@@ -7,6 +16,11 @@ export class MadarDB extends Dexie {
   folders!: Table<Folder, string>;
   projects!: Table<Project, string>;
   sessions!: Table<FocusSession, string>;
+  files!: Table<StoredFile, string>;
+  habits!: Table<Habit, string>;
+  checks!: Table<Check, string>;
+  goals!: Table<Goal, string>;
+  reviews!: Table<Review, string>;
   meta!: Table<{ key: string; value: unknown }, string>;
   constructor(name = 'madar') {
     super(name);
@@ -18,6 +32,13 @@ export class MadarDB extends Dexie {
       sessions: 'id, day, taskId',
       meta: 'key',
     });
+    // Only adds tables. Never edit a released version: add the next one.
+    this.version(2).stores({ files: 'id', habits: 'id', checks: 'id, habitId, day', goals: 'id', reviews: 'id' });
+    const fill = (table: Table, extra: object) => table.hook('reading', (x) => x && { ...extra, ...x });
+    fill(this.tasks, TASK_0);
+    fill(this.notes, NOTE_0);
+    fill(this.folders, FOLDER_0);
+    fill(this.projects, PROJECT_0);
   }
 }
 export const db = new MadarDB();
@@ -26,7 +47,9 @@ export const db = new MadarDB();
 export const uid = () =>
   crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
+export const HOME: HomeKey[] = ['path', 'upcoming', 'done', 'habits', 'focus', 'projects', 'notes'];
 export const defaults = (lang: 'ar' | 'fr'): Settings => ({
   lang, theme: 'system', weekStart: lang === 'fr' ? 1 : 0,
   focusMin: 25, shortMin: 5, longMin: 15, sound: true, reminders: false, lastBackup: null,
+  home: HOME.map((k) => ({ k, on: true })), notesView: 'list',
 });

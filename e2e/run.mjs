@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const URL = process.env.URL ?? 'http://localhost:5188/';
-const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge' });
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const only = process.argv[2];
 let failed = 0;
 const errors = [];
@@ -182,6 +182,7 @@ await test('notes: link is validated, script URLs refused; empty note discarded'
   await p.locator('.pop-form .primary').click();
   assert.equal(await p.locator('.prose a').getAttribute('href'), 'https://example.com/');
   await p.locator('.nlist .btn.primary').click();
+  await p.waitForFunction(() => document.querySelector('.ned-title')?.value === '' && !document.querySelector('.prose a'));
   await go(p, 'today');
   await p.waitForTimeout(1000);
   assert.equal((await rows(p, 'notes')).length, 1);
@@ -193,7 +194,7 @@ await test('projects: create, sections, progress, delete with undo', {}, async (
   await p.locator('.form input').first().fill('مشروع الاختبار');
   await p.locator('.form-foot .primary').click();
   await p.locator('.proj-head h1', { hasText: 'مشروع الاختبار' }).waitFor();
-  await p.locator('.link', { hasText: 'أضف قسمًا' }).click();
+  await p.locator('.link', { hasText: 'أضف مرحلة' }).click();
   await p.locator('.inline-form input').fill('المرحلة الأولى');
   await p.locator('.inline-form input').press('Enter');
   await p.locator('.sect').nth(1).waitFor();
@@ -208,10 +209,10 @@ await test('projects: create, sections, progress, delete with undo', {}, async (
   await p.locator('.proj-head', { hasText: '50%' }).waitFor();
   await menu(p, '.proj-head', 'حذف');
   await p.waitForTimeout(200);
-  assert.equal((await rows(p, 'tasks')).length, 0);
+  assert.equal((await rows(p, 'tasks')).filter((t) => !t.deletedAt).length, 0);
   await p.locator('.toast button').last().click();
   await p.waitForTimeout(200);
-  assert.equal((await rows(p, 'tasks')).length, 2);
+  assert.equal((await rows(p, 'tasks')).filter((t) => !t.deletedAt).length, 2);
 });
 
 await test('calendar: views, create on a slot, drag, resize, month drag', {}, async (p) => {
@@ -298,9 +299,9 @@ await test('statistics: figures, ranges, table', {}, async (p) => {
   await go(p, 'stats');
   const done = (await rows(p, 'tasks')).filter((t) => t.completedAt && t.completedAt >= new Date().setHours(0, 0, 0, 0) - 6 * 864e5).length;
   assert.equal(Number(await p.locator('.figures dd').first().innerText()), done);
-  await p.locator('.seg button', { hasText: '90' }).click();
+  await p.locator('.seg button', { hasText: '3 أشهر' }).click();
   assert.equal(await p.locator('.chart').first().locator('.bar').count(), 13);
-  await p.locator('.toolbar .link').click();
+  await p.locator('.toolbar button.link').click();
   await p.locator('.chart table').first().waitFor();
 });
 
@@ -314,7 +315,7 @@ await test('backup: export, wipe, import restores everything', {}, async (p) => 
   await p.locator('.btn.danger').click();
   await p.locator('.modal .btn.danger').click();
   await p.waitForTimeout(300);
-  assert.equal((await rows(p, 'tasks')).length, 0);
+  assert.equal((await rows(p, 'tasks')).filter((t) => !t.deletedAt).length, 0);
   const pick = (name, body) => p.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(body) });
   await pick('bad.json', '{"x":1}');
   await p.locator('.toast', { hasText: 'ليس نسخة احتياطية' }).waitFor();
@@ -359,7 +360,7 @@ await test('PWA: installable manifest, works fully offline after first load', {}
 
 await test('phone: bottom nav, FAB, sheet, back button closes the task', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async (p) => {
   await p.locator('.fab').tap();
-  await p.locator('.modal input').fill('من الهاتف');
+  await p.locator('.modal .qa input').fill('من الهاتف');
   await p.locator('.modal .qa .primary').tap();
   await row(p, 'من الهاتف').waitFor();
   await row(p, 'من الهاتف').locator('.row-main').tap();
@@ -369,11 +370,339 @@ await test('phone: bottom nav, FAB, sheet, back button closes the task', { viewp
   await p.locator('.bottom button').tap();
   await p.locator('.pop .mi', { hasText: 'الإحصائيات' }).tap();
   await p.locator('h1', { hasText: 'الإحصائيات' }).waitFor();
-  for (const r of ['today', 'tasks', 'calendar?view=month', 'calendar?view=week', 'calendar?view=day', 'notes', 'projects', 'focus', 'stats', 'settings']) {
+  for (const r of ['today', 'tasks', 'calendar?view=month', 'calendar?view=week', 'calendar?view=day', 'notes', 'projects', 'focus', 'habits', 'review', 'trash', 'stats', 'settings']) {
     await go(p, r);
     await p.waitForTimeout(250);
     assert.ok((await p.evaluate(() => document.querySelector('main').scrollWidth - innerWidth)) <= 0, `no sideways scroll on ${r}`);
   }
+});
+
+const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const more = async (p, title, item) => { const r = row(p, title).first(); await r.hover(); await r.locator('.row-more').click(); await p.locator('.pop .mi', { hasText: item }).first().click(); };
+const drag = async (p, from, to, dy = 0) => {
+  const a = await from.boundingBox(), b = await to.boundingBox();
+  await p.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + dy, { steps: 12 });
+  await p.mouse.up();
+  await p.waitForTimeout(300);
+};
+const png = (p) => p.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 3000, height: 1500 }); const x = c.getContext('2d'); x.fillStyle = '#17b5a5'; x.fillRect(0, 0, 3000, 1500); x.fillStyle = '#0b1a30'; x.fillRect(900, 300, 900, 600); return c.toDataURL('image/png').split(',')[1]; }).then((s) => Buffer.from(s, 'base64'));
+/** Files as stored, with their real size read back from the browser. */
+const files = (p) => p.evaluate(() => new Promise((res) => {
+  const r = indexedDB.open('madar');
+  r.onsuccess = () => { const g = r.result.transaction('files').objectStore('files').getAll(); g.onsuccess = async () => { r.result.close(); res(await Promise.all(g.result.map(async (f) => ({ name: f.name, type: f.type, size: (await f.blob.arrayBuffer()).byteLength })))); }; };
+}));
+
+await test('notes: image, file and voice note are stored here, survive a reload, and travel in the backup', {}, async (p) => {
+  await go(p, 'notes');
+  await p.locator('.nlist .new').click();
+  await p.locator('.ned-title').fill('رحلة');
+  await p.locator('.prose').click();
+  await p.keyboard.type('قبل الصورة');
+  await p.locator('.tb input[type=file]').first().setInputFiles({ name: 'coast.png', mimeType: 'image/png', buffer: await png(p) });
+  await p.locator('.prose .md-img img').waitFor();
+  await p.locator('.tb input[type=file]').nth(1).setInputFiles({ name: 'خطة.txt', mimeType: 'text/plain', buffer: Buffer.from('محتوى الملف') });
+  await p.locator('.prose .md-file', { hasText: 'خطة.txt' }).waitFor();
+  await p.getByRole('button', { name: 'تسجيل صوتي' }).click();
+  await p.locator('.recorder i.on').waitFor();
+  await p.waitForTimeout(2300);
+  await p.locator('.recorder .primary').click();
+  await p.locator('.player').waitFor();
+  await p.locator('.save-state', { hasText: 'محفوظة' }).waitFor();
+  await p.reload();
+  const img = p.locator('.prose .md-img img');
+  await img.waitFor();
+  await p.waitForFunction(() => document.querySelector('.prose .md-img img')?.naturalWidth > 0);
+  assert.equal(await img.evaluate((e) => e.naturalWidth), 2200, 'large photos are reduced');
+  const stored = await files(p);
+  assert.equal(stored.length, 3);
+  assert.ok(stored.every((f) => f.size > 0), JSON.stringify(stored));
+  await p.locator('.player .play').click();
+  await p.waitForFunction(() => document.querySelector('.player audio').currentTime > 0.4);
+  const [file] = await Promise.all([p.waitForEvent('download'), p.locator('.md-file', { hasText: 'خطة' }).getByRole('button', { name: /تنزيل/ }).click()]);
+  assert.equal(readFileSync(await file.path(), 'utf8'), 'محتوى الملف');
+  await img.click();
+  await p.locator('.lightbox img').waitFor();
+  await p.keyboard.press('Escape');
+  await p.locator('.lightbox').waitFor({ state: 'detached' });
+
+  await go(p, 'settings');
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('.btn', { hasText: 'تصدير' }).click()]);
+  assert.match(dl.suggestedFilename(), /\.madar$/);
+  const bytes = readFileSync(await dl.path());
+  await p.locator('.btn.danger').click();
+  await p.locator('.modal .btn.danger').click();
+  await p.waitForTimeout(300);
+  assert.equal((await files(p)).length, 0);
+  const pick = (b) => p.locator('input[type=file]').setInputFiles({ name: 'b.madar', mimeType: 'application/octet-stream', buffer: b });
+  await pick(bytes.subarray(0, 120));
+  await p.locator('.toast', { hasText: /تالف|تعذّرت/ }).waitFor();
+  assert.equal((await rows(p, 'notes')).length, 0, 'a damaged copy changes nothing');
+  await pick(bytes);
+  await p.locator('.modal', { hasText: 'اكتمل التحقق' }).waitFor();
+  await p.locator('.choice', { hasText: 'استبدال' }).click();
+  await p.locator('.toast', { hasText: 'اكتمل' }).waitFor();
+  assert.deepEqual(await files(p), stored);
+  await go(p, 'notes/' + (await rows(p, 'notes'))[0].id);
+  await p.waitForFunction(() => document.querySelector('.prose .md-img img')?.naturalWidth === 2200);
+});
+
+await test('notes: subfolders, tags, favourites, archive, grid, search, trash', {}, async (p) => {
+  await sample(p);
+  await go(p, 'notes/sample-n3');
+  await p.locator('.ned-body .tags input').fill('بيت');
+  await p.locator('.ned-body .tags input').press('Enter');
+  await p.locator('.fav').click();
+  await p.locator('.tagrow .chip', { hasText: 'بيت' }).click();
+  assert.equal(await p.locator('.nitems li').count(), 1);
+  await go(p, 'notes');
+  await p.locator('.nlist .chip', { hasText: 'العمل' }).click();
+  await p.locator('.nlist .chip', { hasText: 'اجتماعات' }).click();
+  assert.equal(await p.locator('.nitems li').count(), 1);
+  await p.locator('.place').click();
+  await p.locator('.places .mi', { hasText: 'المفضلة' }).click();
+  await p.locator('.nitems li', { hasText: 'قائمة المشتريات' }).waitFor();
+  await go(p, 'notes/sample-n3');
+  await menu(p, '.ned-head', 'أرشفة');
+  await go(p, 'notes');
+  await p.waitForTimeout(200);
+  assert.equal(await p.locator('.nitems li', { hasText: 'قائمة المشتريات' }).count(), 0);
+  await go(p, 'notes?in=archive');
+  await p.locator('.nitems li', { hasText: 'قائمة المشتريات' }).waitFor();
+  await go(p, 'notes');
+  await p.getByRole('button', { name: 'عرض شبكي' }).click();
+  await p.locator('.notes.grid .nitems').waitFor();
+  await p.locator('.filter input').fill('الجبل'); // only in the body
+  await p.waitForTimeout(150);
+  assert.equal(await p.locator('.nitems li').count(), 1);
+  await p.locator('.nitems button').first().click();
+  await p.locator('.ned-title').waitFor();
+  await menu(p, '.ned-head', 'حذف');
+  await go(p, 'trash');
+  await p.locator('.trash li', { hasText: 'أفكار لعطلة' }).getByRole('button', { name: 'استعادة' }).click();
+  await p.locator('.trash li').waitFor({ state: 'detached' });
+  assert.equal((await rows(p, 'notes')).filter((n) => n.deletedAt).length, 0);
+});
+
+await test('notes: a note and one of its lines become tasks; export', {}, async (p) => {
+  await sample(p);
+  await go(p, 'notes/sample-n1');
+  await p.locator('.prose li', { hasText: 'تحديد موعد النشر' }).locator('p').click();
+  await p.getByRole('button', { name: 'مهمة من هذا السطر' }).click();
+  await p.locator('.ned-tasks .row', { hasText: 'تحديد موعد النشر' }).waitFor();
+  await menu(p, '.ned-head', 'تحويل الملاحظة إلى مهمة');
+  await p.locator('.ned-tasks .row', { hasText: 'محضر اجتماع الإطلاق' }).waitFor();
+  const t = (await rows(p, 'tasks')).find((x) => x.title === 'محضر اجتماع الإطلاق');
+  assert.equal(t.noteId, 'sample-n1');
+  assert.equal(t.subtasks.length, 3);
+  for (const [item, re] of [['Markdown', /- \[x\] إرسال النصوص/], ['HTML', /<h1[^>]*>محضر/]]) {
+    await p.locator('.ned-head [aria-label="خيارات"]').click();
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('.pop .mi', { hasText: item }).click()]);
+    assert.match(readFileSync(await dl.path(), 'utf8'), re);
+  }
+});
+
+await test('tasks: snooze, status, deadline, trash and restore, order by dragging', {}, async (p) => {
+  for (const x of ['ألف', 'باء', 'جيم']) { await add(p, x + ' اليوم'); await row(p, x).waitFor(); }
+  await more(p, 'ألف', 'بدء العمل');
+  await row(p, 'ألف').locator('.orb.doing').waitFor();
+  await drag(p, row(p, 'جيم').locator('.row-title'), row(p, 'ألف'), -14);
+  assert.deepEqual(await p.locator('.group .row-title').allInnerTexts(), ['جيم', 'ألف', 'باء']);
+  await p.reload();
+  await row(p, 'جيم').waitFor();
+  assert.deepEqual(await p.locator('.group .row-title').allInnerTexts(), ['جيم', 'ألف', 'باء']);
+  await more(p, 'باء', 'غدًا');
+  await p.waitForTimeout(250);
+  const get = async (x) => (await rows(p, 'tasks')).find((y) => y.title === x);
+  assert.equal((await get('باء')).due, day(1));
+  await p.locator('.toast button').last().click();
+  await p.waitForTimeout(250);
+  assert.equal((await get('باء')).due, day());
+  await row(p, 'باء').locator('.row-main').click();
+  await p.locator('.prop', { hasText: 'حدّد آخر أجل' }).click();
+  await p.locator('.mm-d[aria-current], .mm-d.today, .mm-d.now').first().click();
+  await p.waitForTimeout(200);
+  assert.equal((await get('باء')).deadline, day());
+  await p.keyboard.press('Escape');
+  await more(p, 'ألف', 'حذف');
+  await go(p, 'trash');
+  await p.locator('.trash li', { hasText: 'ألف' }).getByRole('button', { name: 'استعادة' }).click();
+  await go(p, 'today');
+  await row(p, 'ألف').waitFor();
+  await more(p, 'ألف', 'حذف');
+  await go(p, 'trash');
+  await p.locator('.btn.danger', { hasText: 'إفراغ' }).click();
+  await p.locator('.modal .btn.danger').click();
+  await p.locator('.empty-t', { hasText: 'السلة فارغة' }).waitFor();
+  assert.equal(await get('ألف'), undefined);
+});
+
+await test('projects: goals, dates, board by status', {}, async (p) => {
+  await sample(p);
+  await go(p, 'projects/sample-p1');
+  await p.locator('.link', { hasText: 'أضف هدفًا' }).click();
+  await p.locator('.pgoals .inline-form input').fill('ألف زائر');
+  await p.locator('.pgoals .inline-form input').press('Enter');
+  await p.locator('.pgoals li', { hasText: 'ألف زائر' }).getByRole('checkbox').click();
+  await p.waitForTimeout(200);
+  assert.ok((await rows(p, 'projects')).find((x) => x.id === 'sample-p1').goals.find((g) => g.title === 'ألف زائر').done);
+  await p.locator('.toolbar .seg button', { hasText: 'لوحة' }).click();
+  const card = (x) => p.locator('.board .row', { hasText: x });
+  const st = async () => (await rows(p, 'tasks')).find((x) => x.title === 'ربط نموذج التواصل');
+  const before = await p.locator('.proj-head .ring').innerText();
+  await drag(p, card('ربط نموذج').locator('.row-title'), p.locator('.col.doing'));
+  assert.equal((await st()).status, 'doing');
+  await drag(p, card('ربط نموذج').locator('.row-title'), p.locator('.col.done h2'), 30);
+  assert.ok((await st()).completedAt);
+  assert.notEqual(await p.locator('.proj-head .ring').innerText(), before, 'progress follows');
+});
+
+await test('calendar: time blocking by dragging and by tapping', {}, async (p) => {
+  await add(p, 'كتابة المقال اليوم'); await row(p, 'كتابة').waitFor();
+  await add(p, 'قراءة التقرير'); await p.waitForTimeout(200);
+  await go(p, 'calendar?view=day');
+  await p.locator('.cal-head .btn', { hasText: 'تخطيط الوقت' }).click();
+  await p.locator('.tg-scroll').evaluate((e) => (e.scrollTop = 8 * 54));
+  const col = p.locator('.tg-col').first();
+  const cb = await col.boundingBox(), top = (await p.locator('.tg-scroll').boundingBox()).y;
+  const s = await p.locator('.tray [data-id]', { hasText: 'كتابة' }).boundingBox().catch(() => null) ?? await p.locator('.tray', { hasText: 'كتابة' }).getByText('كتابة المقال').boundingBox();
+  await p.mouse.move(s.x + 30, s.y + 8);
+  await p.mouse.down();
+  await p.mouse.move(cb.x + 200, top + 2 * 54 + 4, { steps: 10 });
+  await p.mouse.up();
+  await p.waitForTimeout(300);
+  const get = async (x) => (await rows(p, 'tasks')).find((y) => y.title.startsWith(x));
+  assert.ok(['09:45', '10:00', '10:15'].includes((await get('كتابة')).time), (await get('كتابة')).time);
+  await p.locator('.tray').getByText('قراءة التقرير').click();
+  await p.mouse.click(cb.x + 200, top + 5 * 54 + 4);
+  await p.waitForTimeout(300);
+  assert.deepEqual([(await get('قراءة')).time, (await get('قراءة')).due], ['13:00', day()]);
+});
+
+await test('habits, goals and weekly review hold real data', {}, async (p) => {
+  await go(p, 'habits');
+  await p.locator('.link', { hasText: 'عادة جديدة' }).click();
+  await p.locator('.modal input').first().fill('قراءة');
+  await p.locator('.modal .primary').click();
+  await p.locator('.hday.now').click();
+  await p.locator('.hlist li', { hasText: 'يوم واحد' }).waitFor();
+  await p.locator('.link', { hasText: 'هدف جديد' }).click();
+  await p.locator('.modal input').first().fill('مهمتان كل أسبوع');
+  await p.locator('.modal .seg button', { hasText: 'مهام منجزة' }).click();
+  await p.locator('.modal input[type=number]').fill('2');
+  await p.locator('.modal .primary').click();
+  await p.locator('.glist li', { hasText: '0 / 2' }).waitFor();
+  await go(p, 'today');
+  await p.locator('.hb-today [aria-checked=true]').waitFor();
+  for (const x of ['أولى', 'ثانية']) { await add(p, x + ' اليوم'); await row(p, x).getByRole('checkbox').click(); await p.waitForTimeout(450); }
+  await go(p, 'habits');
+  await p.locator('.glist li', { hasText: 'تحقّق' }).waitFor();
+  await go(p, 'review');
+  assert.equal(await p.locator('.figures dd').first().innerText(), '2');
+  await p.locator('.answers textarea').first().fill('أنجزت ما خططت له');
+  await p.locator('.answers textarea').nth(1).fill('البحث');
+  await go(p, 'stats');
+  await p.waitForTimeout(400);
+  const [r] = await rows(p, 'reviews');
+  assert.deepEqual([r.wins, r.next], ['أنجزت ما خططت له', 'البحث']);
+});
+
+await test('home: blocks can be hidden and stay hidden', {}, async (p) => {
+  await sample(p);
+  const h = p.locator('.side-head', { hasText: 'المشاريع الجارية' }).or(p.locator('.side-head', { hasText: 'مشاريع جارية' }));
+  await h.waitFor();
+  await p.getByRole('button', { name: 'تخصيص الصفحة' }).first().click();
+  await p.locator('.modal').getByRole('switch', { name: 'المشاريع الجارية' }).click();
+  await p.keyboard.press('Escape');
+  await h.waitFor({ state: 'detached' });
+  await p.reload();
+  await row(p, 'الاتصال').waitFor();
+  assert.equal(await h.count(), 0);
+});
+
+await test('search: filters by type and date, tags, quick actions', {}, async (p) => {
+  await sample(p);
+  await p.keyboard.press('Control+k');
+  await p.locator('.search .chip', { hasText: 'الملاحظات' }).click();
+  await p.waitForTimeout(150);
+  assert.equal(await p.locator('.search li').count(), 3);
+  await p.locator('.search .chip', { hasText: 'الوسوم' }).click();
+  await p.locator('.search li', { hasText: 'مالية' }).click();
+  await p.locator('.search li', { hasText: 'دفع الإيجار' }).waitFor();
+  await p.locator('.search select').selectOption('1');
+  await p.locator('.search input').fill('');
+  await p.locator('.search li').first().waitFor();
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('n');
+  await p.locator('.add-kinds button', { hasText: 'ملاحظة' }).click();
+  await p.locator('.quick-note textarea').fill('فكرة سريعة\nتفاصيلها');
+  await p.keyboard.press('Control+Enter');
+  await p.locator('.toast', { hasText: 'حُفظت الملاحظة' }).waitFor();
+  assert.ok((await rows(p, 'notes')).some((n) => n.title === 'فكرة سريعة' && n.text === 'تفاصيلها'));
+});
+
+await test('focus: own length, linked task, real minutes', {}, async (p) => {
+  await add(p, 'كتابة التقرير اليوم');
+  await more(p, 'كتابة', 'ابدأ التركيز');
+  await p.locator('.dial-c .btn', { hasText: 'إيقاف مؤقت' }).waitFor();
+  await p.evaluate(() => { const t = JSON.parse(localStorage.getItem('madar-timer')); t.startedAt -= 7 * 60e3; if (t.endAt) t.endAt -= 7 * 60e3; localStorage.setItem('madar-timer', JSON.stringify(t)); });
+  await p.reload();
+  await p.locator('.dial-c .btn').last().waitFor();
+  assert.match(await p.title(), /^1[78]:/);
+});
+
+await test('reminder: fires at its time while the app is open', { permissions: ['notifications'] }, async (p) => {
+  await p.evaluate(() => { window.__n = []; const N = function (t, o) { window.__n.push([t, o?.body]); }; N.permission = 'granted'; N.requestPermission = async () => 'granted'; Object.defineProperty(window, 'Notification', { value: N }); ServiceWorkerRegistration.prototype.showNotification = async (t, o) => { window.__n.push([t, o?.body]); }; });
+  await go(p, 'settings');
+  await p.getByRole('switch', { name: /تنبيه المهام/ }).click();
+  await go(p, 'today');
+  const d = new Date(Date.now() - 60e3), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  await add(p, 'دواء اليوم ' + hm);
+  await p.waitForFunction(() => window.__n.some((x) => x[0] === 'دواء'));
+  await p.waitForTimeout(400);
+  assert.equal(await p.evaluate(() => window.__n.filter((x) => x[0] === 'دواء').length), 1);
+});
+
+await test('phone: hold and drag, note editor, voice from the add button', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, async (p, ctx) => {
+  for (const x of ['ألف', 'باء']) { await p.locator('.fab').tap(); await p.locator('.modal .qa input').fill(x); await p.locator('.modal .qa .primary').tap(); await row(p, x).waitFor(); }
+  const cdp = await ctx.newCDPSession(p);
+  const a = await row(p, 'باء').boundingBox(), b = await row(p, 'ألف').boundingBox();
+  const x = a.x + a.width / 2, y0 = a.y + a.height / 2, y1 = b.y + 4;
+  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await touch('touchStart', y0);
+  await p.waitForTimeout(480);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', y0 + ((y1 - y0) * i) / 8);
+  await touch('touchEnd', y1);
+  await p.waitForTimeout(300);
+  assert.deepEqual(await p.locator('.group .row-title').allInnerTexts(), ['باء', 'ألف']);
+  await p.locator('.bottom a', { hasText: 'الملاحظات' }).tap();
+  await p.locator('.nlist .new').tap();
+  await p.locator('.ned-title').fill('ملاحظة الهاتف');
+  await p.locator('.prose').tap();
+  await p.keyboard.type('نص من الهاتف');
+  const tb = await p.locator('.tb').boundingBox();
+  assert.ok(tb.y > 600, 'formatting stays near the thumb');
+  await p.locator('.ned-head .back').tap();
+  await p.locator('.nitems li', { hasText: 'ملاحظة الهاتف' }).waitFor();
+  await p.locator('.bottom a', { hasText: 'اليوم' }).tap();
+  await p.locator('.fab').tap();
+  await p.locator('.add-kinds button', { hasText: 'تسجيل صوتي' }).tap();
+  await p.locator('.recorder i.on').waitFor();
+  await p.waitForTimeout(1300);
+  await p.locator('.recorder .primary').tap();
+  await p.locator('.neditor .player').waitFor();
+  assert.equal((await files(p)).length, 1);
+  const small = await p.evaluate(() => [...document.querySelectorAll('.bottom a, .bottom button, .tb button, .ned-head button')].filter((e) => e.offsetParent && e.getBoundingClientRect().height < 32).length);
+  assert.equal(small, 0, 'touch sizes');
+});
+
+await test('nothing leaves the device', {}, async (p) => {
+  const out = [];
+  p.on('request', (r) => { if (!r.url().startsWith(URL) && !/^(blob|data):/.test(r.url())) out.push(r.url()); });
+  await sample(p);
+  for (const r of ['tasks', 'calendar', 'notes/sample-n1', 'projects/sample-p1', 'focus', 'habits', 'review', 'stats', 'settings']) { await go(p, r); await p.waitForTimeout(250); }
+  assert.deepEqual(out, []);
 });
 
 await test('two tabs stay in sync', {}, async (p, ctx) => {

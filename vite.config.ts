@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(version) },
   // Relative base + hash routing: the same build works at a domain root, in a sub-folder, or on GitHub Pages.
   base: './',
   build: { target: 'es2022' },
@@ -14,7 +18,7 @@ export default defineConfig({
       manifest: {
         // Resolved against the origin, which every github.io project of one account shares: it must name this app.
         id: '/madar/', name: 'مَدار | MADAR', short_name: 'مَدار',
-        description: 'المهام والملاحظات والمشاريع والتخطيط الشخصي، دون إنترنت',
+        description: 'رتّب أفكارك، نظّم يومك، وحقّق أهدافك.',
         lang: 'ar', dir: 'rtl', start_url: './', scope: './', display: 'standalone',
         background_color: '#0b1a30', theme_color: '#0b1a30', categories: ['productivity'],
         icons: [
@@ -24,6 +28,8 @@ export default defineConfig({
         ],
         shortcuts: [
           { name: 'مهمة جديدة', url: './#/today?new=1', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
+          { name: 'ملاحظة جديدة', url: './#/notes?new=note', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
+          { name: 'تسجيل صوتي', url: './#/notes?new=voice', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
           { name: 'التركيز', url: './#/focus', icons: [{ src: 'icon-192.png', sizes: '192x192' }] },
         ],
       },

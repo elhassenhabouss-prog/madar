@@ -44,6 +44,17 @@ export function MiniMonth({ value, onPick, marks }: { value: string | null; onPi
   );
 }
 
+/** Just a day: deadlines, postponing, project dates. */
+export function DateMenu({ value, onPick, clear }: { value: string | null; onPick: (d: string | null) => void; clear?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <div className="sched">
+      <MiniMonth value={value} onPick={onPick} />
+      {clear && value && <button type="button" className="btn ghost" onClick={() => onPick(null)}><CalendarOff />{t('noDate')}</button>}
+    </div>
+  );
+}
+
 export function SchedulePanel({ value, onChange, close }: { value: Sched; onChange: (p: Partial<Sched>) => void; close: () => void }) {
   const { day, settings } = useData();
   const i18n = useI18n();

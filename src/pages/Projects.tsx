@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, ArrowRight, CalendarClock, CheckCheck, FileText, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ArrowRight, CalendarClock, CheckCheck, FileText, MoreHorizontal, Pencil, Plus, RotateCcw, Target, Trash2, X } from 'lucide-react';
 import * as A from '../lib/actions';
 import { uid } from '../lib/db';
 import { diffDays } from '../lib/dates';
@@ -7,9 +7,9 @@ import { go, useRoute } from '../lib/router';
 import { progress } from '../lib/stats';
 import { useData, useDayLabel, useI18n } from '../lib/store';
 import type { Project, Task } from '../lib/types';
-import { byDue, QuickAdd, TaskGroup, TaskRow } from '../components/tasks';
-import { MiniMonth } from '../components/pickers';
-import { AutoText, colorOf, Empty, IconBtn, MenuItem, Modal, Pop, PROJECT_COLORS, Ring, Seg, toast, useDraft } from '../components/ui';
+import { byOrder, CheckOrb, QuickAdd, TaskGroup, TaskRow, useTaskDrop } from '../components/tasks';
+import { DateMenu } from '../components/pickers';
+import { AutoText, colorOf, Empty, IconBtn, MenuItem, Modal, Pop, PROJECT_COLORS, Ring, Seg, toast, useDraft, useLimit } from '../components/ui';
 
 export default function Projects() {
   const { path } = useRoute();
@@ -24,7 +24,7 @@ function Deadline({ p }: { p: Project }) {
   const n = diffDays(p.deadline, day);
   return (
     <span className={`dl${n < 0 && p.status === 'active' ? ' late' : ''}`}>
-      <CalendarClock />{label(p.deadline)}{p.status === 'active' && Math.abs(n) > 1 && ` · ${n < 0 ? tn('late', -n) : tn('left', n)}`}
+      <CalendarClock />{p.start && <>{label(p.start)} – </>}{label(p.deadline)}{p.status === 'active' && Math.abs(n) > 1 && ` · ${n < 0 ? tn('late', -n) : tn('left', n)}`}
       <span className="sr">{t('deadline')}</span>
     </span>
   );
@@ -73,9 +73,10 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
   const [name, setName] = useState(project?.name ?? '');
   const [description, setDescription] = useState(project?.description ?? '');
   const [color, setColor] = useState(project?.color ?? projects.length % PROJECT_COLORS.length);
+  const [start, setStart] = useState<string | null>(project?.start ?? null);
   const [deadline, setDeadline] = useState<string | null>(project?.deadline ?? null);
   const submit = async () => {
-    const v = { name: name.trim(), description: description.trim(), color, deadline };
+    const v = { name: name.trim(), description: description.trim(), color, ...(start && deadline && start > deadline ? { start: deadline, deadline: start } : { start, deadline }) };
     if (!v.name) return;
     if (project) await A.updateProject(project.id, v);
     else go(`projects/${(await A.createProject(v)).id}`);
@@ -92,17 +93,14 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
             {PROJECT_COLORS.map((c, i) => <button type="button" key={c} style={{ '--c': c } as React.CSSProperties} aria-pressed={i === color} aria-label={`${t('color')} ${i + 1}`} onClick={() => setColor(i)} />)}
           </div>
         </fieldset>
-        <div className="form-row">
-          <span>{t('deadline')}</span>
-          <Pop label={t('deadline')} trigger={(b) => <button type="button" className="prop" {...b}>{deadline ? label(deadline, true) : <em>{t('noDate')}</em>}</button>}>
-            {(close) => (
-              <div className="sched">
-                <MiniMonth value={deadline} onPick={(d) => { setDeadline(d); close(); }} />
-                {deadline && <button type="button" className="btn ghost" onClick={() => { setDeadline(null); close(); }}>{t('noDate')}</button>}
-              </div>
-            )}
-          </Pop>
-        </div>
+        {([['startDate', start, setStart], ['endDate', deadline, setDeadline]] as const).map(([k, v, set]) => (
+          <div className="form-row" key={k}>
+            <span>{t(k)}</span>
+            <Pop label={t(k)} trigger={(b) => <button type="button" className="prop" {...b}>{v ? label(v, true) : <em>{t('noDate')}</em>}</button>}>
+              {(close) => <DateMenu clear value={v} onPick={(d) => { set(d); close(); }} />}
+            </Pop>
+          </div>
+        ))}
         <footer className="form-foot">
           <button type="button" className="btn ghost" onClick={onClose}>{t('cancel')}</button>
           <button type="submit" className="btn primary" disabled={!name.trim()}>{t('save')}</button>
@@ -112,18 +110,23 @@ export function ProjectForm({ project, onClose }: { project?: Project; onClose: 
   );
 }
 
+type View = 'list' | 'board';
+const savedView = (): View => { try { return localStorage.getItem('madar-pview') === 'board' ? 'board' : 'list'; } catch { return 'list'; } };
+
 function Detail({ id }: { id: string }) {
   const { projectById, tasks, notes } = useData();
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [showDone, setShowDone] = useState(false);
+  const [view, setV] = useState(savedView);
+  const setView = (v: View) => { setV(v); try { localStorage.setItem('madar-pview', v); } catch { /* storage blocked */ } };
   const p = projectById.get(id);
   if (!p) return <div className="page narrow"><Empty title={t('projectMissing')}><a className="btn" href="#/projects">{t('projects')}</a></Empty></div>;
 
   const mine = tasks.filter((x) => x.projectId === id);
   const g = progress(mine);
   const sectionIds = new Set(p.sections.map((s) => s.id));
-  const open = mine.filter((x) => !x.completedAt).sort(byDue);
+  const open = mine.filter((x) => !x.completedAt).sort(byOrder);
   const done = mine.filter((x) => x.completedAt).sort((a, b) => b.completedAt! - a.completedAt!);
   const linked = notes.filter((n) => n.projectId === id).sort((a, b) => b.updatedAt - a.updatedAt);
   const status = (s: Project['status']) => A.updateProject(id, { status: s });
@@ -134,7 +137,7 @@ function Detail({ id }: { id: string }) {
   };
 
   return (
-    <div className="page narrow">
+    <div className={`page ${view === 'board' ? 'wide' : 'narrow'}`}>
       <header className="proj-head">
         <IconBtn label={t('back')} className="back" onClick={() => go('projects')}><ArrowRight className="flip" /></IconBtn>
         <Ring pct={g.pct} size={64} width={4.6} color={colorOf(p.color)}><bdi>{g.pct}%</bdi></Ring>
@@ -159,6 +162,10 @@ function Detail({ id }: { id: string }) {
         </Pop>
       </header>
 
+      <ProjectGoals p={p} />
+      <div className="toolbar"><Seg label={t('view')} value={view} onChange={setView} options={[['list', t('viewList')], ['board', t('viewBoard')]]} /></div>
+
+      {view === 'board' ? <Board p={p} tasks={mine} /> : <>
       <SectionBlock p={p} tasks={open.filter((x) => !x.sectionId || !sectionIds.has(x.sectionId))} />
       {p.sections.map((s) => <SectionBlock key={s.id} p={p} section={s} tasks={open.filter((x) => x.sectionId === s.id)} />)}
       <AddSection p={p} />
@@ -169,6 +176,7 @@ function Detail({ id }: { id: string }) {
           {showDone && <TaskGroup tasks={done} hideProject />}
         </>
       )}
+      </>}
 
       <section className="group">
         <header className="group-head">
@@ -190,28 +198,79 @@ function Detail({ id }: { id: string }) {
 
 function SectionBlock({ p, section, tasks }: { p: Project; section?: Project['sections'][number]; tasks: Task[] }) {
   const { t } = useI18n();
-  const [over, setOver] = useState(false);
+  const { shown, more } = useLimit(tasks);
+  const zone = useTaskDrop<HTMLElement>({ patch: { projectId: p.id, sectionId: section?.id ?? null }, sort: true });
   const [name, setName, flush] = useDraft(section?.name ?? '', (v) =>
     v.trim() && A.updateProject(p.id, { sections: p.sections.map((s) => (s.id === section!.id ? { ...s, name: v.trim() } : s)) }));
   return (
-    <section className={`sect${over ? ' over' : ''}`}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes('text/madar-task')) { e.preventDefault(); setOver(true); } }}
-      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
-      onDrop={(e) => {
-        setOver(false);
-        const id = e.dataTransfer.getData('text/madar-task');
-        if (id) void A.updateTask(id, { projectId: p.id, sectionId: section?.id ?? null });
-      }}>
+    <section className="sect" ref={zone}>
       {section && (
         <header className="sect-head">
           <input aria-label={t('sectionName')} dir="auto" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => { flush(); if (!name.trim()) setName(section.name); }}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
           <span className="n">{tasks.length}</span>
-          <IconBtn label={`${t('del')}: ${section.name}`} onClick={() => A.removeSection(p.id, section.id)}><Trash2 /></IconBtn>
+          <IconBtn label={`${t('del')}: ${section.name}`} onClick={async () => { const undo = await A.removeSection(p.id, section.id); toast(t('sectionDeleted'), { label: t('undo'), run: undo }); }}><Trash2 /></IconBtn>
         </header>
       )}
-      <ul className="rows">{tasks.map((x) => <TaskRow key={x.id} task={x} hideProject draggable />)}</ul>
+      <ul className="rows">{shown.map((x) => <TaskRow key={x.id} task={x} hideProject drag />)}</ul>
+      {more}
       <QuickAdd compact defaults={{ projectId: p.id, sectionId: section?.id ?? null }} />
+    </section>
+  );
+}
+
+/** The outcomes the project is for, apart from its tasks. */
+function ProjectGoals({ p }: { p: Project }) {
+  const { t } = useI18n();
+  const [v, setV] = useState<string | null>(null);
+  const save = (goals: Project['goals']) => A.updateProject(p.id, { goals });
+  const add = (again: boolean) => {
+    if (v?.trim()) void save([...p.goals, { id: uid(), title: v.trim(), done: false }]);
+    setV(again && v?.trim() ? '' : null);
+  };
+  return (
+    <section className="pgoals" aria-label={t('goals')}>
+      {p.goals.length > 0 && <h2 className="lbl">{t('goals')}<bdi className="n">{p.goals.filter((g) => g.done).length}/{p.goals.length}</bdi></h2>}
+      <ul>
+        {p.goals.map((g) => (
+          <li key={g.id} className={`sub${g.done ? ' done' : ''}`}>
+            <CheckOrb small task={{ title: g.title, priority: 0, done: g.done }} onToggle={() => save(p.goals.map((x) => (x.id === g.id ? { ...x, done: !x.done } : x)))} />
+            <span className="grow" dir="auto">{g.title}</span>
+            <IconBtn label={`${t('del')}: ${g.title}`} onClick={() => save(p.goals.filter((x) => x.id !== g.id))}><X /></IconBtn>
+          </li>
+        ))}
+      </ul>
+      {v === null ? <button type="button" className="link pad" onClick={() => setV('')}><Target />{t('addGoalStep')}</button> : (
+        <form className="inline-form" onSubmit={(e) => { e.preventDefault(); add(true); }}>
+          <input autoFocus dir="auto" aria-label={t('addGoalStep')} placeholder={t('addGoalStep')} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => add(false)} />
+        </form>
+      )}
+    </section>
+  );
+}
+
+const COLUMNS = [['todo', 'sTodo'], ['doing', 'sDoing'], ['done', 'sDone']] as const;
+function Board({ p, tasks }: { p: Project; tasks: Task[] }) {
+  return (
+    <div className="board">
+      {COLUMNS.map(([k]) => (
+        <Column key={k} p={p} k={k} tasks={k === 'done' ? tasks.filter((x) => x.completedAt).sort((a, b) => b.completedAt! - a.completedAt!) : tasks.filter((x) => !x.completedAt && x.status === k).sort(byOrder)} />
+      ))}
+    </div>
+  );
+}
+function Column({ p, k, tasks }: { p: Project; k: 'todo' | 'doing' | 'done'; tasks: Task[] }) {
+  const { t } = useI18n();
+  const [all, setAll] = useState(false);
+  const zone = useTaskDrop<HTMLElement>(k === 'done' ? { patch: { completedAt: 1 }, sort: true } : { patch: { status: k, completedAt: null }, sort: true });
+  const shown = all ? tasks : tasks.slice(0, k === 'done' ? 8 : 40);
+  return (
+    <section className={`col ${k}`} ref={zone}>
+      <h2>{t(COLUMNS.find((c) => c[0] === k)![1])}<span className="n">{tasks.length}</span></h2>
+      <ul className="rows">{shown.map((x) => <TaskRow key={x.id} task={x} hideProject drag />)}</ul>
+      {!tasks.length && <p className="muted col-e">{t('dropHere')}</p>}
+      {shown.length < tasks.length && <button type="button" className="link pad" onClick={() => setAll(true)}>{t('showMore')}</button>}
+      {k !== 'done' && <QuickAdd compact defaults={{ projectId: p.id, status: k }} />}
     </section>
   );
 }

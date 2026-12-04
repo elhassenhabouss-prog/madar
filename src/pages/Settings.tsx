@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Download, Upload } from 'lucide-react';
-import { exportBackup, importBackup, parseBackup, type Backup } from '../lib/backup';
+import { Download, Trash2, Upload } from 'lucide-react';
+import { exportBackup, importBackup, missingFiles, readBackup, restoreSafety, safetyAt, type Backup } from '../lib/backup';
+import { download } from '../lib/files';
 import { db } from '../lib/db';
 import { fromDay, toDay, weekDays } from '../lib/dates';
 import { useInstall } from '../lib/install';
 import { isSample, removeSample } from '../lib/sample';
 import { saveSettings, useData, useDayLabel, useI18n } from '../lib/store';
 import type { Settings as S } from '../lib/types';
-import { Modal, Seg, Switch, toast } from '../components/ui';
+import { Confirm, Modal, Seg, Switch, toast } from '../components/ui';
 
 const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
   <div className="set-row"><div><b>{label}</b>{hint && <small>{hint}</small>}</div>{children}</div>
 );
 
 export default function Settings() {
-  const { settings: s, day, tasks, notes, projects } = useData();
+  const { settings: s, day, tasks, notes, projects, habits, goals } = useData();
   const { t, tn, df } = useI18n();
   const label = useDayLabel();
   const install = useInstall();
@@ -22,27 +23,35 @@ export default function Settings() {
   const [incoming, setIncoming] = useState<Backup | null>(null);
   const [wiping, setWiping] = useState(false);
   const [used, setUsed] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [safety, setSafety] = useState<number | null>(null);
+  const [missing, setMissing] = useState(0);
   const set = (p: Partial<S>) => void saveSettings(p);
   useEffect(() => {
     void navigator.storage?.estimate?.().then((e) => e.usage && setUsed(`${(e.usage / 1048576).toFixed(1)} MB`));
   }, [tasks, notes]);
 
+  const refresh = () => void Promise.all([safetyAt(), missingFiles()]).then(([x, n]) => { setSafety(x); setMissing(n); });
+  useEffect(refresh, []);
   const doExport = async () => {
-    const b = await exportBackup(db);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(b, null, 1)], { type: 'application/json' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `madar-${day}.json` });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    set({ lastBackup: Date.now() });
-    toast(t('exported'));
+    setBusy(true);
+    try {
+      const { blob, ext } = await exportBackup(db);
+      download(blob, `madar-${day}.${ext}`);
+      set({ lastBackup: Date.now() });
+      toast(t('exported'));
+    } catch {
+      toast(t('errSave'));
+    }
+    setBusy(false);
   };
   const doRead = async (f?: File) => {
     if (!f) return;
     try {
-      setIncoming(parseBackup(await f.text()));
+      setIncoming(await readBackup(f));
     } catch (e) {
       const m = (e as Error).message;
-      toast(t(m === 'json' ? 'errJson' : m === 'version' ? 'errVersion' : 'errFormat'));
+      toast(t(m === 'json' ? 'errJson' : m === 'version' ? 'errVersion' : m === 'damaged' ? 'errDamaged' : 'errFormat'));
     }
     file.current!.value = '';
   };
@@ -54,6 +63,7 @@ export default function Settings() {
       toast(t('errSave'));
     }
     setIncoming(null);
+    refresh();
   };
   const reminders = async (on: boolean) => {
     if (on && (!('Notification' in window) || (await Notification.requestPermission()) !== 'granted')) return toast(t('remindersDenied'));
@@ -69,7 +79,7 @@ export default function Settings() {
   );
   const ref = weekDays('2026-01-04', 0);
   const wd = (n: number) => df({ weekday: 'long' }).format(fromDay(ref[n]));
-  const sample = [...tasks, ...notes, ...projects].some(isSample);
+  const sample = [...tasks, ...notes, ...projects, ...habits, ...goals].some(isSample);
 
   return (
     <div className="page narrow settings">
@@ -95,11 +105,13 @@ export default function Settings() {
         <h2>{t('backup')}</h2>
         <p className="muted">{t('backupHint')}</p>
         <div className="btns">
-          <button type="button" className="btn primary" onClick={doExport}><Download />{t('exportB')}</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={doExport}><Download />{t(busy ? 'preparing' : 'exportB')}</button>
           <button type="button" className="btn" onClick={() => file.current!.click()}><Upload />{t('importB')}</button>
-          <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => void doRead(e.target.files?.[0])} />
+          <input ref={file} type="file" accept=".json,.madar,application/json,application/octet-stream" hidden onChange={(e) => void doRead(e.target.files?.[0])} />
         </div>
         <p className="muted">{s.lastBackup ? t('lastBackup', { d: label(toDay(new Date(s.lastBackup)), true) }) : t('neverBackup')}{used && ` · ${t('storageUsed', { n: used })}`}</p>
+        {safety && <p className="muted safety">{t('safety', { d: df({ day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(safety) })} <button type="button" className="link" onClick={async () => { await restoreSafety(); toast(t('safetyDone')); refresh(); }}>{t('restoreSafety')}</button></p>}
+        {missing > 0 && <p className="muted late">{t('missing', { n: missing })}</p>}
       </section>
 
       <section>
@@ -117,8 +129,15 @@ export default function Settings() {
       </section>
 
       <section>
+        <h2>{t('about')}</h2>
+        <p>{t('tagline')}</p>
+        <p className="muted">{t('version', { v: __VERSION__ })}</p>
+      </section>
+
+      <section>
         <h2>{t('dangerZone')}</h2>
         <div className="btns">
+          <a className="btn" href="#/trash"><Trash2 />{t('trash')}</a>
           {sample && <button type="button" className="btn" onClick={async () => { await removeSample(); toast(t('sampleRemoved')); }}>{t('removeSample')}</button>}
           <button type="button" className="btn danger" onClick={() => setWiping(true)}>{t('wipe')}</button>
         </div>
@@ -127,26 +146,22 @@ export default function Settings() {
       {incoming && (
         <Modal title={t('importB')} onClose={() => setIncoming(null)}>
           <div className="form">
-            <p>{t('importFound', { d: [tn('task', incoming.data.tasks.length), tn('note', incoming.data.notes.length), tn('project', incoming.data.projects.length)].join(s.lang === 'ar' ? '، ' : ', ') })}</p>
+            <p>{t('importFound', { d: [tn('task', incoming.data.tasks.length), tn('note', incoming.data.notes.length), tn('project', incoming.data.projects.length), ...(incoming.data.habits.length ? [tn('habit', incoming.data.habits.length)] : []), ...(incoming.files.length ? [tn('file', incoming.files.length)] : [])].join(s.lang === 'ar' ? '، ' : ', ') })}</p>
+            <p className={incoming.lost ? 'late' : 'muted'}>{incoming.lost ? t('lostFiles', { n: incoming.lost }) : t('verified')}</p>
             <button type="button" className="choice" data-autofocus onClick={() => doImport('merge')}><b>{t('merge')}</b><small>{t('mergeHint')}</small></button>
             <button type="button" className="choice danger" onClick={() => doImport('replace')}><b>{t('replace')}</b><small>{t('replaceHint')}</small></button>
           </div>
         </Modal>
       )}
       {wiping && (
-        <Modal title={t('wipe')} onClose={() => setWiping(false)}>
-          <div className="form">
-            <p>{t('wipeConfirm')}</p>
-            <footer className="form-foot">
-              <button type="button" className="btn" data-autofocus onClick={() => setWiping(false)}>{t('cancel')}</button>
-              <button type="button" className="btn danger" onClick={async () => {
-                await Promise.all([db.tasks, db.notes, db.folders, db.projects, db.sessions].map((x) => x.clear()));
-                setWiping(false);
-                toast(t('wiped'));
-              }}>{t('wipe')}</button>
-            </footer>
-          </div>
-        </Modal>
+        <Confirm title={t('wipe')} text={t('wipeConfirm')} action={t('wipe')} onClose={() => setWiping(false)} onYes={async () => {
+          await db.transaction('rw', db.tables, async () => {
+            for (const x of db.tables) if (x.name !== 'meta') await x.clear();
+            await db.meta.delete('safety');
+          });
+          toast(t('wiped'));
+          refresh();
+        }} />
       )}
     </div>
   );

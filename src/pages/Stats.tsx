@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { addDays, fromDay, toDay } from '../lib/dates';
-import { dayStats, onTime, streak } from '../lib/stats';
+import { checksOf, dayStats, habitRate, hourStats, onTime, streak } from '../lib/stats';
 import { useData, useI18n } from '../lib/store';
 import { colorOf, Empty, Seg } from '../components/ui';
 
 interface Bar { key: string; label: string; full: string; v: number }
 
 export default function Stats() {
-  const { tasks, sessions, day, projects } = useData();
+  const { tasks, sessions, day, projects, habits, checks } = useData();
   const { t, df, dur } = useI18n();
   const [n, setN] = useState(7);
   const [table, setTable] = useState(false);
   const rows = dayStats(tasks, sessions, day, n);
+  const hours = n === 1 ? hourStats(tasks, sessions, day) : [];
   const prev = dayStats(tasks, sessions, addDays(day, -n), n);
   const sum = (l: typeof rows, k: 'done' | 'focus') => l.reduce((a, r) => a + r[k], 0);
   const done = sum(rows, 'done'), focus = sum(rows, 'focus');
@@ -22,6 +23,7 @@ export default function Stats() {
   const weekly = n === 90;
   const bars = (k: 'done' | 'focus'): Bar[] => {
     const short = (d: string) => df({ day: 'numeric', month: 'short' }).format(fromDay(d));
+    if (n === 1) return hours.map((r, h) => ({ key: r.day, v: r[k], label: `${h}`, full: `${h}:00 – ${h + 1}:00` }));
     if (!weekly) return rows.map((r) => ({ key: r.day, v: r[k], label: n === 7 ? df({ weekday: 'short' }).format(fromDay(r.day)) : String(Number(r.day.slice(8))), full: df({ weekday: 'long', day: 'numeric', month: 'long' }).format(fromDay(r.day)) }));
     const out: Bar[] = [];
     for (let i = rows.length; i > 0; i -= 7) {
@@ -38,14 +40,16 @@ export default function Stats() {
   const groups = [...projects.map((p) => ({ id: p.id, name: p.name, color: colorOf(p.color), n: inRange.filter((x) => x.projectId === p.id).length })),
     { id: '-', name: t('noProject'), color: 'var(--slate)', n: inRange.filter((x) => !x.projectId || !projects.some((p) => p.id === x.projectId)).length }]
     .filter((g) => g.n).sort((a, b) => b.n - a.n);
+  const ticks = checksOf(checks);
+  const kept = habits.filter((h) => !h.archived).map((h) => ({ h, r: habitRate(h, ticks.get(h.id), day, n) }));
   const max = Math.max(1, ...groups.map((g) => g.n));
 
   return (
     <div className="page narrow stats">
       <header className="page-head"><h1>{t('stats')}</h1></header>
       <div className="toolbar">
-        <Seg label={t('range')} value={n} onChange={setN} options={[[7, t('d7')], [30, t('d30')], [90, t('d90')]]} />
-        <button type="button" className="link" onClick={() => setTable(!table)}>{t(table ? 'showChart' : 'showTable')}</button>
+        <Seg label={t('range')} value={n} onChange={setN} options={[[1, t('d1')], [7, t('d7')], [30, t('d30')], [90, t('d90')]]} />
+        <span className="links"><a className="link" href="#/review">{t('openReview')}</a><button type="button" className="link" onClick={() => setTable(!table)}>{t(table ? 'showChart' : 'showTable')}</button></span>
       </div>
       <dl className="figures">
         <div><dt>{t('doneTasks')}</dt><dd>{done}</dd>{delta(done, sum(prev, 'done'), String)}</div>
@@ -55,8 +59,8 @@ export default function Stats() {
       </dl>
       {!done && !focus ? <Empty title={t('noStats')} hint={t('noStatsHint')} /> : (
         <>
-          <Chart title={t(weekly ? 'donePerWeek' : 'donePerDay')} bars={bars('done')} fmt={String} table={table} />
-          <Chart title={t(weekly ? 'focusPerWeek' : 'focusPerDay')} bars={bars('focus')} fmt={dur} table={table} />
+          <Chart title={t(n === 1 ? 'donePerHour' : weekly ? 'donePerWeek' : 'donePerDay')} bars={bars('done')} fmt={String} table={table} />
+          <Chart title={t(n === 1 ? 'focusPerHour' : weekly ? 'focusPerWeek' : 'focusPerDay')} bars={bars('focus')} fmt={dur} table={table} />
           {groups.length > 0 && (
             <section className="chart">
               <h2>{t('byProject')}</h2>
@@ -66,6 +70,14 @@ export default function Stats() {
             </section>
           )}
         </>
+      )}
+      {n > 1 && kept.length > 0 && (
+        <section className="chart">
+          <h2>{t('habitsKept')}</h2>
+          <ul className="hbars pctbars">
+            {kept.map(({ h, r }) => <li key={h.id}><span dir="auto">{h.name}</span><i><b style={{ width: `${r}%`, background: colorOf(h.color) }} /></i><bdi>{r}%</bdi></li>)}
+          </ul>
+        </section>
       )}
     </div>
   );

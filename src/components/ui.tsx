@@ -138,7 +138,30 @@ export function MenuItem({ icon, children, onClick, active, danger }: { icon?: R
   );
 }
 
+/** Asks before something that cannot be undone. */
+export function Confirm({ title, text, action, onYes, onClose }: { title: string; text: string; action: string; onYes: () => unknown; onClose: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div className="form">
+        <p>{text}</p>
+        <footer className="form-foot">
+          <button type="button" className="btn" data-autofocus onClick={onClose}>{t('cancel')}</button>
+          <button type="button" className="btn danger" onClick={() => { onClose(); void onYes(); }}>{action}</button>
+        </footer>
+      </div>
+    </Modal>
+  );
+}
+
 /* ---------- Small controls ---------- */
+/** Long lists open at once and grow on request, so thousands of items never block a slow phone. */
+export function useLimit<T>(list: T[], step = 40) {
+  const { t } = useI18n();
+  const [n, setN] = useState(step);
+  return { shown: list.length > n ? list.slice(0, n) : list, more: list.length > n && <button type="button" className="link pad" onClick={() => setN(n + step * 2)}>{t('showMore')} ({list.length - n})</button> };
+}
+
 export function IconBtn({ label, children, className = '', ...p }: { label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" className={`ib ${className}`} aria-label={label} title={label} {...p}>{children}</button>;
 }
